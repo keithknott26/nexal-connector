@@ -188,3 +188,24 @@ func TestPeerNamesPropagatesOutputWriteError(t *testing.T) {
 		t.Fatalf("write failure must be returned, got %v", err)
 	}
 }
+
+type errReader struct{ err error }
+
+func (r errReader) Read([]byte) (int, error) { return 0, r.err }
+
+type errWriter struct{ err error }
+
+func (w errWriter) Write([]byte) (int, error) { return 0, w.err }
+
+func TestPeerNamesSurfacesStdinReadAndOutputWriteErrors(t *testing.T) {
+	boom := errors.New("io failure")
+	api := &fakePeerNames{}
+	err := runPeerNames(context.Background(), api, "host_1", "set", "100.86.1.1", errReader{boom}, &bytes.Buffer{})
+	if !errors.Is(err, boom) || api.address != "" {
+		t.Fatalf("stdin read error must abort before calling the API: err=%v api=%+v", err, api)
+	}
+	err = runPeerNames(context.Background(), api, "host_1", "list", "", strings.NewReader(""), errWriter{boom})
+	if !errors.Is(err, boom) {
+		t.Fatalf("output write error must be returned, got %v", err)
+	}
+}

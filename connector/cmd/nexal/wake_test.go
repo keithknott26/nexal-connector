@@ -127,3 +127,14 @@ func TestWakeCommandRejectsBadTunnelAndUnenrolledHost(t *testing.T) {
 		t.Fatalf("unenrolled host not rejected: %v", err)
 	}
 }
+
+func TestWakeCommandRejectsBadTunnelAddress(t *testing.T) {
+	p := wakeTestConfig(t, "http://127.0.0.1:1")
+	ctx := context.Background()
+	for _, addr := range []string{"192.168.1.5", "100.128.0.1", "not-an-ip", "100.64.0.1/10"} {
+		err := wakeCommand(ctx, []string{"--config", p, "--tunnel", addr})
+		if err == nil || !strings.Contains(err.Error(), "--tunnel must be a secure-network IPv4 address") {
+			t.Errorf("--tunnel %q = %v; want secure-network address error", addr, err)
+		}
+	}
+}

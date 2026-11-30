@@ -94,3 +94,26 @@ func TestReviewRefusesCorruptPinsFileAndMissingOut(t *testing.T) {
 		t.Fatal("a refused review modified the pins file")
 	}
 }
+
+// The pinned revision must be the exact lowercase 40-hex commit: uppercase hex, a
+// 41-char value, and trailing whitespace/newline (which `$` alone would not catch in
+// some regex flavours) must all be refused before any file is read or network used.
+func TestReviewRefusesMalformedRevisionShapes(t *testing.T) {
+	dir := t.TempDir()
+	out := filepath.Join(dir, "reviewed-pins.json")
+	cfg := filepath.Join(dir, "config.json")
+	for name, rev := range map[string]string{
+		"uppercase hex":    strings.Repeat("A", 40),
+		"too long":         strings.Repeat("a", 41),
+		"trailing newline": strings.Repeat("a", 40) + "\n",
+		"non-hex":          strings.Repeat("g", 40),
+	} {
+		err := inferenceReview(context.Background(), []string{"qwen3-4b-q4", "--revision", rev, "--out", out, "--config", cfg})
+		if err == nil || errCode(err) != "invalid_arguments" {
+			t.Errorf("%s: want invalid_arguments, got %v", name, err)
+		}
+	}
+	if _, err := os.Stat(out); err == nil {
+		t.Fatal("a refused review must not create the pins file")
+	}
+}

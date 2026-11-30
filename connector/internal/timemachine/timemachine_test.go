@@ -211,3 +211,66 @@ func TestEvaluateBlockedAndDegradedBranches(t *testing.T) {
 		})
 	}
 }
+
+func TestConfigValidateRejectsStructuralFaults(t *testing.T) {
+	many := make([]string, 17)
+	for i := range many {
+		many[i] = "10.0.0.0/8"
+	}
+	for name, mutate := range map[string]func(*Config){
+		"zero revision":    func(c *Config) { c.Revision = 0 },
+		"wrong backend":    func(c *Config) { c.Backend = "local" },
+		"relative mount":   func(c *Config) { c.MountPath = "mnt/backup" },
+		"unclean mount":    func(c *Config) { c.MountPath = "/mnt/../etc" },
+		"no cidrs":         func(c *Config) { c.MeshCIDRs = nil },
+		"too many cidrs":   func(c *Config) { c.MeshCIDRs = many },
+		"unparseable cidr": func(c *Config) { c.MeshCIDRs = []string{"not-a-cidr"} },
+		"empty name":       func(c *Config) { c.ShareName = "" },
+		"leading dash":     func(c *Config) { c.ShareName = "-x" },
+		"padded name":      func(c *Config) { c.ShareName = " x" },
+		"long name":        func(c *Config) { c.ShareName = strings.Repeat("a", 65) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := validConfig()
+			mutate(&c)
+			if c.Validate() == nil {
+				t.Fatal("invalid config accepted")
+			}
+		})
+	}
+}
+
+func TestCredentialsValidateRejectsFaults(t *testing.T) {
+	now := time.Now()
+	good := func() Credentials {
+		return Credentials{AccessKeyID: "a", SecretAccessKey: "s", SessionToken: "t", Bucket: "b", Prefix: "p", Permission: "object-read-write", Endpoint: "https://x.test", ExpiresAt: now.Add(time.Hour).UTC().Format(time.RFC3339Nano), TTLSeconds: 3600, MaxTTLSeconds: 3600}
+	}
+	for name, mutate := range map[string]func(*Credentials){
+		"bad expiry":        func(c *Credentials) { c.ExpiresAt = "soon" },
+		"expiring soon":     func(c *Credentials) { c.ExpiresAt = now.Add(10 * time.Second).UTC().Format(time.RFC3339Nano) },
+		"too far":           func(c *Credentials) { c.ExpiresAt = now.Add(2 * time.Hour).UTC().Format(time.RFC3339Nano) },
+		"zero ttl":          func(c *Credentials) { c.TTLSeconds = 0 },
+		"long ttl":          func(c *Credentials) { c.TTLSeconds = 3601 },
+		"long max ttl":      func(c *Credentials) { c.MaxTTLSeconds = 3601 },
+		"wrong permission":  func(c *Credentials) { c.Permission = "admin" },
+		"accounted writes":  func(c *Credentials) { c.WritesAreAccounted = true },
+		"no access key":     func(c *Credentials) { c.AccessKeyID = "" },
+		"no secret":         func(c *Credentials) { c.SecretAccessKey = "" },
+		"no session":        func(c *Credentials) { c.SessionToken = "" },
+		"no bucket":         func(c *Credentials) { c.Bucket = "" },
+		"no prefix":         func(c *Credentials) { c.Prefix = "" },
+		"space in endpoint": func(c *Credentials) { c.Endpoint = "https://x.test/a b" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := good()
+			mutate(&c)
+			if c.Validate(now) == nil {
+				t.Fatal("invalid credential accepted")
+			}
+		})
+	}
+	g := good()
+	if err := g.Validate(now); err != nil {
+		t.Fatalf("baseline rejected: %v", err)
+	}
+}

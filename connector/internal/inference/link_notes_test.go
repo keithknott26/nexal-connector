@@ -57,3 +57,29 @@ func TestLinkReportNotesExplainEachDowngrade(t *testing.T) {
 		t.Errorf("nil link note missing: %q", s)
 	}
 }
+
+// Latency and bandwidth thresholds are strict: a link exactly at the limit is
+// still good, and only one step past it is fair. Pins the comparison direction
+// so a >= / > slip is caught.
+func TestLinkReportLatencyAndBandwidthThresholdsAreStrict(t *testing.T) {
+	online := Host{ID: "p", Name: "P", Online: true}
+	base := Link{Lifecycle: "connected", Path: "direct", LatencyKnown: true, LatencyMS: highLatencyMS, BandwidthKnown: true, BandwidthMbps: slowLinkMbps}
+
+	if got := buildLinkReport(online, &base).Quality; got != "good" {
+		t.Errorf("exactly at both thresholds = %s, want good", got)
+	}
+
+	slowLat := base
+	slowLat.LatencyMS = highLatencyMS + 0.5
+	r := buildLinkReport(online, &slowLat)
+	if r.Quality != "fair" || !strings.Contains(strings.Join(r.Notes, "\n"), "Round-trip latency is") {
+		t.Errorf("latency just over = %s notes=%q", r.Quality, r.Notes)
+	}
+
+	slowBw := base
+	slowBw.BandwidthMbps = slowLinkMbps - 0.5
+	r = buildLinkReport(online, &slowBw)
+	if r.Quality != "fair" || !strings.Contains(strings.Join(r.Notes, "\n"), "Measured bandwidth is") {
+		t.Errorf("bandwidth just under = %s notes=%q", r.Quality, r.Notes)
+	}
+}

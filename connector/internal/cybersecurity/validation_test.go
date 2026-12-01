@@ -295,3 +295,13 @@ func TestValidateLocalReportsCancelledForCancelledContext(t *testing.T) {
 		t.Fatalf("executed=%v reason=%q err=%v reported=%v", executed, reason, err, called)
 	}
 }
+
+func TestValidateLocalReportsExecutionFailedWhenScratchDirectoryCannotBeCreated(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "does", "not", "exist")
+	called := false
+	executed, reason, err := Canary{Directory: missing}.ValidateLocal(context.Background(), validationGrant(),
+		func(context.Context, Event) error { called = true; return nil })
+	if executed || reason != "execution_failed" || err == nil || called {
+		t.Fatalf("executed=%v reason=%q err=%v reported=%v", executed, reason, err, called)
+	}
+}

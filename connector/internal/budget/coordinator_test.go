@@ -194,3 +194,30 @@ func TestBudgetUsesTheHTTPCoordinatorEndToEnd(t *testing.T) {
 		t.Fatal("a budget with 99% remaining should impose no rate cut")
 	}
 }
+
+// A report id outside the coordinator's 8..80 character window must fail locally, at the
+// exact boundaries, without any request leaving the process.
+func TestHTTPCoordinatorReportRejectsOutOfRangeIDsLocally(t *testing.T) {
+	requests := 0
+	coordinator, _ := devCoordinator(t, func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(windowPayload))
+	})
+	for _, id := range []string{"", "1234567", strings.Repeat("a", 81)} {
+		if _, err := coordinator.Report(context.Background(), id, 1); err == nil {
+			t.Fatalf("report id of length %d was accepted", len(id))
+		}
+	}
+	if requests != 0 {
+		t.Fatalf("rejected ids still reached the coordinator %d times", requests)
+	}
+	for _, id := range []string{"12345678", strings.Repeat("a", 80)} {
+		if _, err := coordinator.Report(context.Background(), id, 1); err != nil {
+			t.Fatalf("boundary id of length %d was refused: %v", len(id), err)
+		}
+	}
+	if requests != 2 {
+		t.Fatalf("boundary ids produced %d requests, want 2", requests)
+	}
+}

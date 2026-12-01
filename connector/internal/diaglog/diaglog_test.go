@@ -367,3 +367,18 @@ func TestControllerWithoutLogDirStillLogsAndDerivedLoggersDoNotPanic(t *testing.
 		t.Fatalf("debug record leaked after diagnostic mode off: %q", stderr.String())
 	}
 }
+
+func TestRotatingFileWriteReportsOpenErrorWhenPathIsADirectory(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "d.log")
+	if err := os.Mkdir(p, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	r := NewRotatingFile(p, 1024)
+	if n, err := r.Write([]byte("x")); err == nil || n != 0 {
+		t.Fatalf("expected open error for a directory path, got n=%d err=%v", n, err)
+	}
+	// The failed open must leave the file unset so Close stays a no-op.
+	if err := r.Close(); err != nil {
+		t.Fatalf("close after failed open: %v", err)
+	}
+}

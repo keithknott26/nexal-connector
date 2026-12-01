@@ -176,6 +176,43 @@ func TestEncoderRefusesOversizedRecords(t *testing.T) {
 	}
 }
 
+func TestEncodeRecordRejectsInvalidRecordsAndRoundTripsValidOnes(t *testing.T) {
+	bad := map[string]struct {
+		rr   record
+		want error
+	}{
+		"invalid owner name":     {record{name: "no-trailing-dot", rtype: typeA, addr: netip.MustParseAddr("10.0.0.1")}, nil},
+		"invalid PTR target":     {record{name: "x.local.", rtype: typePTR, ptr: "bad"}, nil},
+		"invalid SRV target":     {record{name: "x.local.", rtype: typeSRV, target: "bad"}, nil},
+		"too many TXT strings":   {record{name: "x.local.", rtype: typeTXT, txt: make([]string, maxTXTStrings+1)}, ErrTooLarge},
+		"empty TXT string":       {record{name: "x.local.", rtype: typeTXT, txt: []string{""}}, ErrTooLarge},
+		"TXT total over limit":   {record{name: "x.local.", rtype: typeTXT, txt: []string{strings.Repeat("a", 255), strings.Repeat("b", 255), strings.Repeat("c", 255), strings.Repeat("d", 255), "e"}}, ErrTooLarge},
+		"A with zero address":    {record{name: "x.local.", rtype: typeA}, ErrMalformed},
+		"AAAA with IPv4 address": {record{name: "x.local.", rtype: typeAAAA, addr: netip.MustParseAddr("10.0.0.1")}, ErrMalformed},
+		"AAAA with 4in6 address": {record{name: "x.local.", rtype: typeAAAA, addr: netip.MustParseAddr("::ffff:10.0.0.1")}, ErrMalformed},
+		"unsupported type":       {record{name: "x.local.", rtype: 99}, ErrMalformed},
+	}
+	for name, tc := range bad {
+		out, err := encodeRecord(nil, tc.rr)
+		if err == nil || out != nil {
+			t.Errorf("%s: encodeRecord = %v, %v; want error and nil buffer", name, out, err)
+			continue
+		}
+		if tc.want != nil && err != tc.want {
+			t.Errorf("%s: err = %v, want %v", name, err, tc.want)
+		}
+	}
+	good := record{name: "x.local.", rtype: typeAAAA, class: 1, ttl: 120, addr: netip.MustParseAddr("fd00::1")}
+	out, err := encodeRecord(nil, good)
+	if err != nil {
+		t.Fatalf("valid AAAA: %v", err)
+	}
+	// name (1+1+1+5+1=9 bytes: "\x01x\x05local\x00") + type/class/ttl/rdlen (10) + 16 rdata.
+	if want := 9 + 10 + 16; len(out) != want {
+		t.Fatalf("encoded length = %d, want %d", len(out), want)
+	}
+}
+
 // FuzzDecodeMessage exercises the whole hostile-input surface: the decoder, the
 // candidate extractor and the responder all take raw multicast bytes.
 func FuzzDecodeMessage(f *testing.F) {

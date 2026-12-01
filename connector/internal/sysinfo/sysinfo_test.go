@@ -433,3 +433,19 @@ func TestParseSwVersEdges(t *testing.T) {
 		})
 	}
 }
+
+// lanAddress wraps the real interface table; whatever the host looks like, the
+// result must be either empty or a parseable address inside a local range.
+func TestLanAddressIsEmptyOrLocal(t *testing.T) {
+	got := lanAddress()
+	if got == "" {
+		return
+	}
+	ip, err := netip.ParseAddr(got)
+	if err != nil {
+		t.Fatalf("lanAddress() = %q, not a valid address: %v", got, err)
+	}
+	if localRank(ip) < 0 {
+		t.Fatalf("lanAddress() = %q, outside LocalRanges", got)
+	}
+}

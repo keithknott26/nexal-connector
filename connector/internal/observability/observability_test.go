@@ -350,3 +350,28 @@ func TestTransportMarksFailuresAndNormalizesMethod(t *testing.T) {
 		}
 	}
 }
+
+func TestCountedBodyCountsBytesReadAndPropagatesEOF(t *testing.T) {
+	var total int64
+	calls := 0
+	body := &countedBody{
+		ReadCloser: io.NopCloser(strings.NewReader("hello world")),
+		count:      func(n int64) { total += n; calls++ },
+	}
+	buf := make([]byte, 4)
+	for {
+		_, err := body.Read(buf)
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	}
+	if total != 11 {
+		t.Errorf("counted %d bytes, want 11", total)
+	}
+	if calls != 3 {
+		t.Errorf("count called %d times, want 3 (EOF read with n=0 must not count)", calls)
+	}
+}

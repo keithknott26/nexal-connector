@@ -487,3 +487,27 @@ func TestDoctorRejectsTelemetryBelowMinimumMemory(t *testing.T) {
 		t.Fatal("total memory below 256 MiB must not be trusted")
 	}
 }
+
+// Inspect is the production wiring around inspect: with a missing config file
+// and neither --probe nor --stun it must stay offline, report the configuration
+// as blocked, and never echo the (private) path it was given.
+func TestInspectMissingConfigIsBlockedOfflineAndDoesNotLeakPath(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "private-missing-dir", "config.json")
+	report := Inspect(context.Background(), path, false, false)
+	if got := status(t, report, "configuration"); got != "blocked" {
+		t.Fatalf("configuration = %q, want blocked", got)
+	}
+	if report.NetworkContacted || report.CredentialsRead || report.ConfigurationModified || report.ProductionReady {
+		t.Fatalf("unexpected side-effect flags: %+v", report)
+	}
+	if report.Mode != "unknown" || report.NAT != nil || report.ResourcePolicy != nil {
+		t.Fatalf("mode/nat/policy = %q/%v/%v", report.Mode, report.NAT, report.ResourcePolicy)
+	}
+	out, err := json.Marshal(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(out), "private-missing-dir") {
+		t.Fatalf("report leaked the config path: %s", out)
+	}
+}

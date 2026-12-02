@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -324,6 +325,62 @@ func TestRunRegistersProviderAfterStartupAndStopsOnCancel(t *testing.T) {
 		case <-done:
 			t.Fatal("Run returned before cancellation")
 		default:
+		}
+
+		cancel()
+		synctest.Wait()
+		select {
+		case <-done:
+		default:
+			t.Fatal("Run did not return after cancellation")
+		}
+	})
+}
+
+type countingProvider struct {
+	mu    sync.Mutex
+	calls int
+}
+
+func (p *countingProvider) Snapshot() mesh.Status {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.calls++
+	return mesh.Status{}
+}
+
+func (p *countingProvider) count() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.calls
+}
+
+// With no peers to measure, Run keeps cycling on the jittered TestInterval: each full
+// cycle polls the provider again, and cancellation still stops the loop.
+func TestRunRepeatsFullCyclesEveryTestInterval(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := NewRunner(slog.New(slog.NewTextHandler(io.Discard, nil)))
+		p := &countingProvider{}
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		go func() {
+			r.Run(ctx, p)
+			close(done)
+		}()
+
+		time.Sleep(StartupDelay + startupSpread + time.Second)
+		synctest.Wait()
+		first := p.count()
+		if first == 0 {
+			t.Fatal("provider was never polled for the first cycle")
+		}
+
+		// Jitter caps each wait at 1.1x TestInterval, so two full intervals plus
+		// headroom guarantee at least one further cycle.
+		time.Sleep(2*TestInterval + time.Minute)
+		synctest.Wait()
+		if got := p.count(); got <= first {
+			t.Fatalf("provider polls = %d after two intervals, want more than %d", got, first)
 		}
 
 		cancel()

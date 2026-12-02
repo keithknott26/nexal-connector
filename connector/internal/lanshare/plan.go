@@ -26,7 +26,7 @@ type Step struct {
 func (s Step) String() string {
 	parts := make([]string, 0, len(s.Argv))
 	for _, a := range s.Argv {
-		if strings.ContainsAny(a, " \t\"'\\$`") {
+		if a == "" || strings.IndexFunc(a, notShellSafe) >= 0 {
 			parts = append(parts, "'"+strings.ReplaceAll(a, "'", `'\''`)+"'")
 			continue
 		}
@@ -37,6 +37,19 @@ func (s Step) String() string {
 		return "sudo " + command
 	}
 	return command
+}
+
+// notShellSafe reports whether r needs quoting in a POSIX shell. Anything outside
+// a conservative allowlist is treated as unsafe, so metacharacters such as ; & |
+// * ( ) < > # ~ ! and newlines are quoted too.
+func notShellSafe(r rune) bool {
+	switch {
+	case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		return false
+	case strings.ContainsRune("-_./:=@%+,", r):
+		return false
+	}
+	return true
 }
 
 // Plan is the ordered set of steps that would make State match Desired.

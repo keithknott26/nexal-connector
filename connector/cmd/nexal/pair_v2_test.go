@@ -90,3 +90,20 @@ func TestPairV2CommandRequiresExactlyOneMode(t *testing.T) {
 		}
 	}
 }
+
+func TestRejoinAndRekeyReportNotEnrolledWithoutTouchingTheRuntime(t *testing.T) {
+	// A config with no enrollment (or one that is not joining/paired) must be
+	// left alone: rekey must not bring the secure network down for a Mac that
+	// has nothing to rejoin.
+	path := bundleTestConfig(t, "host_1")
+	for name, run := range map[string]func(context.Context, string) error{"rejoin": rejoinPairV2, "rekey": rekeyPairV2} {
+		var err error
+		out := captureStdout(t, func() { err = run(context.Background(), path) })
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if !strings.Contains(out, `"not_enrolled"`) || strings.Contains(out, `"rekeyed":true`) || strings.Contains(out, `"rejoined":true`) {
+			t.Fatalf("%s: unexpected output %q", name, out)
+		}
+	}
+}

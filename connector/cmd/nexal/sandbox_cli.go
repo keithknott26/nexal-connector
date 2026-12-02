@@ -39,6 +39,8 @@ type sandboxAPI interface {
 //	nexal sandbox --action create
 //	    reads the create request JSON object from stdin (imageId, runnerHostId, kind, ...)
 //	    and prints the coordinator's 202 response unchanged
+//	nexal sandbox --action delete|stop|start --id <sandbox id>
+//	    deletes, powers off or powers on that sandbox and prints the coordinator's response unchanged
 //
 // On failure it exits non-zero with {"error":{"code","message"}} on stderr (the
 // coordinator's error code is passed through, e.g. sandbox_not_running).

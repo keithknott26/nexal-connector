@@ -26,6 +26,10 @@ type spec struct {
 }
 
 func main() {
+	if len(os.Args) != 2 {
+		fmt.Fprintln(os.Stderr, "usage: go run gen_catalog.go catalog.json")
+		os.Exit(2)
+	}
 	qsrc := "Qwen3 dense model card figures, recalled; NOT read from a pinned config.json. Re-check at pin time."
 	psrc := "Phi-4-mini-instruct model card figures, recalled; NOT read from a pinned config.json. Re-check at pin time."
 	rsrc := "Phi-4-mini-reasoning config.json read at mlx-community/Phi-4-mini-reasoning-4bit and -8bit (same phi3 shape as Phi-4-mini-instruct, no auto_map). Re-check at pin time."

@@ -1,6 +1,10 @@
 package sandbox
 
-import "testing"
+import (
+	"strings"
+	"testing"
+	"unicode/utf8"
+)
 
 func TestScanFirstBootNewestLineWins(t *testing.T) {
 	text := "boot noise\n" +
@@ -26,5 +30,20 @@ func TestScanFirstBootFailureAndNoReport(t *testing.T) {
 	}
 	if _, ok, failed, _ := scanFirstBoot("nothing here\n\n"); ok || failed {
 		t.Fatal("no report expected")
+	}
+}
+
+func TestParseFirstBootLineFailureReasonTruncation(t *testing.T) {
+	// Long ASCII reasons are cut to 200 bytes.
+	_, ok, failed, reason := ParseFirstBootLine(FirstBootFailedPrefix + " " + strings.Repeat("x", 500))
+	if ok || !failed || len(reason) != 200 {
+		t.Fatalf("ascii: ok=%v failed=%v len=%d", ok, failed, len(reason))
+	}
+	// A multi-byte rune straddling the cut must not leave invalid UTF-8
+	// (the guest console is untrusted and the reason is surfaced to the UI).
+	long := strings.Repeat("a", 199) + strings.Repeat("é", 10)
+	_, _, failed, reason = ParseFirstBootLine(FirstBootFailedPrefix + " " + long)
+	if !failed || !utf8.ValidString(reason) || len(reason) > 200 {
+		t.Fatalf("utf8: failed=%v valid=%v len=%d", failed, utf8.ValidString(reason), len(reason))
 	}
 }

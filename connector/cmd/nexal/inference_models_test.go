@@ -123,7 +123,7 @@ func TestPinAndInstallRefuseBeforeAnyNetwork(t *testing.T) {
 	}
 	// install of an unpinned model fails before the host check or network, with an error event.
 	out := captureStdout(t, func() {
-		err := inferenceCommand(ctx, []string{"install", "qwen3-4b-q4", "--json", "--config", cfg})
+		err := inferenceCommand(ctx, []string{"install", "qwen3-8b-q4", "--json", "--config", cfg})
 		if errCode(err) != "not_installable" {
 			t.Errorf("install unpinned: %v", err)
 		}

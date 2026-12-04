@@ -245,6 +245,10 @@ func TestSavePinMergesAtomically(t *testing.T) {
 }
 
 func TestLoadCatalogWithPins(t *testing.T) {
+	// Hermetic: the shipped reviewed pins grow over time; this test is about the no-pins case.
+	old := reviewedPinsJSON
+	defer func() { reviewedPinsJSON = old }()
+	reviewedPinsJSON = []byte(`{"schemaVersion":1,"pins":{}}`)
 	dir := t.TempDir()
 	c, err := LoadCatalogWithPins(dir)
 	if err != nil {

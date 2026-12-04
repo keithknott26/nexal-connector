@@ -209,3 +209,20 @@ func TestPeerNamesSurfacesStdinReadAndOutputWriteErrors(t *testing.T) {
 		t.Fatalf("output write error must be returned, got %v", err)
 	}
 }
+
+func TestPeerNamesSetEmptyInputRemovesNameAndTrimsCRLF(t *testing.T) {
+	for _, c := range []struct{ input, want string }{
+		{"", ""},
+		{"\n", ""},
+		{"Lab\r\n", "Lab"},
+	} {
+		api := &fakePeerNames{name: "stale"}
+		var out bytes.Buffer
+		if err := runPeerNames(context.Background(), api, "host_1", "set", "100.86.1.1", strings.NewReader(c.input), &out); err != nil {
+			t.Fatalf("%q: %v", c.input, err)
+		}
+		if api.name != c.want || api.address != "100.86.1.1" {
+			t.Fatalf("%q: got name %q address %q, want %q", c.input, api.name, api.address, c.want)
+		}
+	}
+}

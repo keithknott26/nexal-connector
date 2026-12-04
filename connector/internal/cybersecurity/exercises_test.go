@@ -185,3 +185,20 @@ func TestTestIntegrityFailsOnUnusableDirectoryAndLeavesNoArtifacts(t *testing.T)
 		t.Fatalf("self-test left artifacts behind: %v", entries)
 	}
 }
+
+func TestExerciseChecksCancelledContextAndMissingDirectory(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if checks, err := (Canary{Directory: t.TempDir()}).ExerciseChecks(ctx); err == nil || checks != nil {
+		t.Fatalf("cancelled context must fail without checks: %v %v", checks, err)
+	}
+	// testIntegrity cannot create its scratch directory, so the integrity
+	// check reads "missed" and the later read exercise fails outright.
+	missing := Canary{Directory: filepath.Join(t.TempDir(), "absent")}
+	if checks, err := missing.ExerciseChecks(context.Background()); err == nil || checks != nil {
+		t.Fatalf("missing directory must fail without checks: %v %v", checks, err)
+	}
+	if err := missing.testIntegrity(context.Background()); err == nil {
+		t.Fatal("testIntegrity must fail when the scratch directory cannot be created")
+	}
+}

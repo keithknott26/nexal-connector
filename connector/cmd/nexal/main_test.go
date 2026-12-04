@@ -494,3 +494,22 @@ func TestUsageListsEveryDispatchedCommand(t *testing.T) {
 		}
 	}
 }
+
+func TestRunDispatchUsageAndUnknownCommand(t *testing.T) {
+	err := run(context.Background(), nil)
+	if err == nil || !strings.HasPrefix(err.Error(), "usage: nexal ") {
+		t.Fatalf("no arguments should print usage, got %v", err)
+	}
+	// Every dispatchable top-level command is advertised in the usage line.
+	for _, name := range []string{"init", "enroll", "run", "pair-v2", "peer-names", "guest", "self-test", "version"} {
+		if !strings.Contains(err.Error(), name) {
+			t.Fatalf("usage line is missing %q", name)
+		}
+	}
+	for _, args := range [][]string{{"no-such-command"}, {""}, {"--config", "/tmp/x"}} {
+		err := run(context.Background(), args)
+		if err == nil || err.Error() != "unknown command" {
+			t.Fatalf("run(%q) = %v, want unknown command", args, err)
+		}
+	}
+}

@@ -115,7 +115,9 @@ func (s *RuntimeSetup) step(step, msg string) {
 func tail(b []byte) string {
 	t := strings.TrimSpace(string(b))
 	if len(t) > 600 {
-		t = "…" + t[len(t)-600:]
+		// Keep the last 600 bytes, then drop a rune cut in half by the slice so
+		// the result stays valid UTF-8 for the JSON event stream.
+		t = "…" + strings.ToValidUTF8(t[len(t)-600:], "")
 	}
 	return t
 }

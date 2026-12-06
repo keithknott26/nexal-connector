@@ -177,6 +177,53 @@ func TestCorruptAndUnsupportedFilesAreRefusedNotTreatedAsEmpty(t *testing.T) {
 	}
 }
 
+// Decode reads one JSON value and stops. A file holding a second document, or
+// anything else after the first, must be refused: loading only the leading
+// document would quietly discard the rest, including a revocation.
+func TestDataAfterTheRegistryDocumentIsRefused(t *testing.T) {
+	path := filepath.Join(privateDir(t), "peers.json")
+	registry := pool.NewRegistry(fixedClock())
+	_, member := enrollPeer(t, registry)
+	if err := registry.Revoke(member.DeviceID); err != nil {
+		t.Fatalf("Revoke: %v", err)
+	}
+	if err := Save(path, registry); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	saved, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("ReadFile: %v", err)
+	}
+
+	const empty = `{"version":1,"state":{}}`
+	for name, content := range map[string]string{
+		"second document": empty + "\n" + string(saved),
+		"stray text":      string(saved) + "garbage",
+		"stray brace":     string(saved) + "}",
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+				t.Fatalf("WriteFile: %v", err)
+			}
+			if _, err := Load(path, fixedClock()); err == nil {
+				t.Fatal("Load() = nil error, want a refusal for data after the document")
+			}
+		})
+	}
+
+	// Trailing whitespace is not data: Save itself ends the file with a newline.
+	if err := os.WriteFile(path, append(saved, " \n\t\n"...), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	restored, err := Load(path, fixedClock())
+	if err != nil {
+		t.Fatalf("Load with trailing whitespace: %v", err)
+	}
+	if got, ok := restored.Member(member.DeviceID); !ok || got.RevokedAt == nil {
+		t.Fatal("revoked member not restored from a file with trailing whitespace")
+	}
+}
+
 func TestSavedFileIsPrivateAndStable(t *testing.T) {
 	path := filepath.Join(privateDir(t), "peers.json")
 	registry := pool.NewRegistry(fixedClock())

@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"time"
@@ -69,6 +70,13 @@ func Load(path string, clock func() time.Time) (*pool.Registry, error) {
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&f); err != nil {
 		return nil, fmt.Errorf("peer registry is not valid: %w", err)
+	}
+	// Decode stops after the first JSON value. Anything but whitespace after it
+	// means the file is not what Save wrote -- two documents run together, or
+	// content appended to it -- and loading only the first would silently drop
+	// whatever membership or revocation the rest was meant to carry.
+	if _, err := decoder.Token(); err != io.EOF {
+		return nil, errors.New("peer registry is not valid: unexpected data after the registry document")
 	}
 	if f.Version != fileVersion {
 		return nil, fmt.Errorf("peer registry version %d is not supported", f.Version)

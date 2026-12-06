@@ -14,6 +14,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"nexal/connector/internal/config"
 )
@@ -152,13 +154,19 @@ func statusError(resp *http.Response) error {
 
 // sanitize strips control characters and bounds length, so a hostile or broken
 // coordinator cannot rewrite the terminal with escape sequences or flood it.
+//
+// "Control" includes the C1 range (U+0080-U+009F), not just C0 and DEL: U+009B
+// is a one-rune CSI that xterm-family terminals honour exactly like ESC [, so
+// dropping only ESC would leave the escape sequence intact. The limit is in
+// bytes and is never exceeded: a rune that would cross it is dropped whole, so
+// the result is still valid UTF-8.
 func sanitize(s string, limit int) string {
 	var b strings.Builder
 	for _, r := range s {
-		if r < 0x20 || r == 0x7f {
+		if unicode.IsControl(r) {
 			continue
 		}
-		if b.Len() >= limit {
+		if b.Len()+utf8.RuneLen(r) > limit {
 			break
 		}
 		b.WriteRune(r)

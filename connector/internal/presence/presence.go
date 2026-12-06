@@ -578,7 +578,9 @@ func cleanInfo(info sysinfo.Info) sysinfo.Info {
 			return r
 		}, *field)
 		if len(text) > maxInfoText {
-			text = text[:maxInfoText]
+			// Drop a rune cut in half by the byte bound so the field stays
+			// valid UTF-8 (a peer name is often non-ASCII).
+			text = strings.ToValidUTF8(text[:maxInfoText], "")
 		}
 		*field = text
 	}

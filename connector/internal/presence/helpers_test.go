@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"nexal/connector/internal/sysinfo"
 )
@@ -25,6 +26,17 @@ func TestCleanInfoStripsControlsAndBoundsLength(t *testing.T) {
 	}
 	if out.Location != "Berlin" {
 		t.Fatalf("clean field altered: %q", out.Location)
+	}
+}
+
+func TestCleanInfoKeepsValidUTF8WhenBoundCutsARune(t *testing.T) {
+	// 3-byte runes after one ASCII byte, so the 120-byte bound lands mid-rune.
+	out := cleanInfo(sysinfo.Info{Name: "x" + strings.Repeat("€", maxInfoText)})
+	if !utf8.ValidString(out.Name) {
+		t.Fatalf("truncated name is not valid UTF-8: %q", out.Name)
+	}
+	if want := "x" + strings.Repeat("€", (maxInfoText-1)/3); out.Name != want {
+		t.Fatalf("name = %q (%d bytes), want %d bytes", out.Name, len(out.Name), len(want))
 	}
 }
 

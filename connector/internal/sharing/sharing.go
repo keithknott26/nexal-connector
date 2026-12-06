@@ -161,7 +161,9 @@ var (
 		}
 		text := strings.TrimSpace(string(out))
 		if len(text) > maxCommandOutput {
-			text = text[:maxCommandOutput] + " ...(truncated)"
+			// ToValidUTF8 drops the partial character a byte cut can leave at
+			// the end, so the detail reported to the owner stays valid UTF-8.
+			text = strings.ToValidUTF8(text[:maxCommandOutput], "") + " ...(truncated)"
 		}
 		if text == "" {
 			return err

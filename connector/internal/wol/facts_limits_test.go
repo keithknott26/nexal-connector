@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"slices"
 	"testing"
 )
 
@@ -46,5 +47,34 @@ func TestCollectLocalCapsMACsAndAddresses(t *testing.T) {
 	}
 	if len(f.Prefixes) != MaxMACs+4 {
 		t.Fatalf("Prefixes = %d, want all %d (only MACs/addresses are capped)", len(f.Prefixes), MaxMACs+4)
+	}
+}
+
+// The address cap must not depend on the order the system lists interfaces in:
+// the agent re-reports wake info whenever the list changes.
+func TestCollectLocalAddressCapIgnoresInterfaceOrder(t *testing.T) {
+	up := net.FlagUp | net.FlagBroadcast
+	var raw []net.Interface
+	var v4 []ifaceV4
+	for i := 0; i < MaxLANAddresses+4; i++ {
+		name := fmt.Sprintf("en%d", i)
+		raw = append(raw, net.Interface{Name: name, Flags: up, HardwareAddr: net.HardwareAddr{0x3c, 0x22, 0xfb, 1, 2, byte(i + 1)}})
+		v4 = append(v4, ifaceV4{Name: name, Flags: up, Prefix: netip.MustParsePrefix(fmt.Sprintf("10.0.%d.5/24", i+1))})
+	}
+	// The same address listed twice must be reported once.
+	v4 = append(v4, v4[0])
+	withFakes(t, v4, raw, &fakeUDP{})
+	forward := CollectLocal(context.Background()).Addresses
+
+	reversed := append([]ifaceV4(nil), v4...)
+	slices.Reverse(reversed)
+	systemInterfaces = func() ([]ifaceV4, []net.Interface, error) { return reversed, raw, nil }
+	backward := CollectLocal(context.Background()).Addresses
+
+	if len(forward) != MaxLANAddresses || !slices.Equal(forward, backward) {
+		t.Fatalf("addresses depend on interface order:\n forward  %v\n backward %v", forward, backward)
+	}
+	if !slices.IsSorted(forward) || len(slices.Compact(slices.Clone(forward))) != len(forward) {
+		t.Fatalf("addresses must be sorted and distinct, got %v", forward)
 	}
 }

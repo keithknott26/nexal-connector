@@ -155,11 +155,18 @@ func CollectLocal(ctx context.Context) Facts {
 			continue
 		}
 		prefixSet[in.Prefix.Masked().String()] = true
-		if a.IsPrivate() && len(f.Addresses) < MaxLANAddresses {
+		if a.IsPrivate() {
 			f.Addresses = append(f.Addresses, a.String())
 		}
 	}
+	// Sorted and deduplicated BEFORE the cap, like MACs: capping in enumeration
+	// order would let the kept set change whenever the interfaces are listed in a
+	// different order, and the agent re-reports whenever this list changes.
 	sort.Strings(f.Addresses)
+	f.Addresses = slices.Compact(f.Addresses)
+	if len(f.Addresses) > MaxLANAddresses {
+		f.Addresses = f.Addresses[:MaxLANAddresses]
+	}
 	for p := range prefixSet {
 		f.Prefixes = append(f.Prefixes, p)
 	}

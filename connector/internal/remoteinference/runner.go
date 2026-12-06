@@ -617,7 +617,9 @@ func clean(s string, max int) string {
 		s = "failed"
 	}
 	if len(s) > max {
-		s = s[:max]
+		// The bound is in bytes; drop a rune the cut split rather than send
+		// the coordinator invalid UTF-8.
+		s = strings.ToValidUTF8(s[:max], "")
 	}
 	return s
 }

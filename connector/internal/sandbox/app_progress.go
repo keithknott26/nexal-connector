@@ -40,7 +40,9 @@ func ParseAppProgress(text string) (p AppProgress, ok bool) {
 		case strings.HasPrefix(line, "NEXAL-APP-FAILED"):
 			reason := strings.TrimSpace(strings.TrimPrefix(line, "NEXAL-APP-FAILED"))
 			if len(reason) > 200 {
-				reason = reason[:200]
+				// The byte bound can land inside a multi-byte character; drop
+				// the partial rune so the reported reason stays valid UTF-8.
+				reason = strings.ToValidUTF8(reason[:200], "")
 			}
 			return AppProgress{Failed: true, Reason: reason}, true
 		case strings.HasPrefix(line, "NEXAL-APP-STEP "):

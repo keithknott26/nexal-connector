@@ -2,7 +2,9 @@ package sandbox
 
 import (
 	"os"
+	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestParseAppProgress(t *testing.T) {
@@ -23,6 +25,30 @@ func TestParseAppProgress(t *testing.T) {
 		if ok != c.ok || got != c.want {
 			t.Errorf("%q: got %+v %v, want %+v %v", c.text, got, ok, c.want, c.ok)
 		}
+	}
+}
+
+// The failure reason is bounded at 200 bytes; a bound that lands inside a
+// multi-byte character must not leave a partial rune in the reported reason.
+func TestParseAppProgressFailureReasonTruncationIsUTF8Safe(t *testing.T) {
+	// 199 ASCII bytes, then a 2-byte rune straddling the 200-byte bound.
+	long := strings.Repeat("a", 199) + strings.Repeat("é", 20)
+	got, ok := ParseAppProgress("NEXAL-APP-FAILED " + long + "\n")
+	if !ok || !got.Failed {
+		t.Fatalf("got %+v %v, want a failure report", got, ok)
+	}
+	if !utf8.ValidString(got.Reason) {
+		t.Errorf("reason is not valid UTF-8: %q", got.Reason)
+	}
+	if want := strings.Repeat("a", 199); got.Reason != want {
+		t.Errorf("reason = %q (%d bytes), want the 199-byte ASCII prefix", got.Reason, len(got.Reason))
+	}
+
+	// A bound that lands on a rune boundary keeps all 200 bytes.
+	even := strings.Repeat("é", 150)
+	got, _ = ParseAppProgress("NEXAL-APP-FAILED " + even + "\n")
+	if want := strings.Repeat("é", 100); got.Reason != want {
+		t.Errorf("reason = %d bytes, want 200", len(got.Reason))
 	}
 }
 

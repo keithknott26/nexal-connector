@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 type planFixture struct{ loads int }
@@ -89,5 +90,18 @@ func TestStrictPQNeedsEveryConnectedPeerToReportRuntimeEvidence(t *testing.T) {
 	}
 	if StrictPQReady([]RuntimePeerEvidence{{Connected: true, QuantumResistance: true}}) {
 		t.Fatal("configuration flags accepted without key-installation evidence")
+	}
+}
+
+func TestRuntimeDetailStaysValidUTF8WhenTruncatedMidRune(t *testing.T) {
+	// 301 bytes of two-byte runes plus one ASCII byte: the 300-byte tail starts
+	// on a continuation byte.
+	output := strings.Repeat("é", 150) + "x"
+	got := runtimeDetail(&RunError{Err: errors.New("exit 1"), Output: output}, "")
+	if !utf8.ValidString(got) {
+		t.Fatalf("detail is not valid UTF-8: %q", got)
+	}
+	if want := "…" + strings.Repeat("é", 149) + "x"; got != want {
+		t.Fatalf("detail = %q, want %q", got, want)
 	}
 }

@@ -69,7 +69,9 @@ func runtimeDetail(err error, credentialPath string) string {
 	}
 	const limit = 300
 	if len(text) > limit {
-		text = "…" + text[len(text)-limit:]
+		// The cut is by bytes; drop a multi-byte character split at the cut so
+		// the detail stays valid UTF-8 in UI text and JSON.
+		text = "…" + strings.ToValidUTF8(text[len(text)-limit:], "")
 	}
 	return text
 }

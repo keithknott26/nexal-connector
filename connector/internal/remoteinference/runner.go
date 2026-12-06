@@ -604,10 +604,11 @@ func up(ctx context.Context, endpoint string) (bool, string) {
 	return resp.StatusCode == http.StatusOK, fmt.Sprintf("HTTP %d", resp.StatusCode)
 }
 
-// clean makes text safe for the coordinator's single-line fields.
+// clean makes text safe for the coordinator's single-line fields; C0 and C1
+// control characters (including DEL) become spaces.
 func clean(s string, max int) string {
 	s = strings.Map(func(c rune) rune {
-		if c < 32 || c == 127 {
+		if c < 32 || (c >= 127 && c <= 0x9f) {
 			return ' '
 		}
 		return c

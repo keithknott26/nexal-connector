@@ -29,3 +29,9 @@ func TestCleanKeepsValidUTF8WhenBoundSplitsRune(t *testing.T) {
 		t.Fatalf("clean = %q, want %q", got, "failed")
 	}
 }
+
+func TestCleanReplacesC1Controls(t *testing.T) {
+	if got := clean("a\u0085b\u009bc\u007fd", 280); got != "a b c d" {
+		t.Fatalf("clean = %q", got)
+	}
+}

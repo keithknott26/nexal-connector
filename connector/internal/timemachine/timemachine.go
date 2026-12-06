@@ -152,7 +152,7 @@ func (c Config) Validate() error {
 	if err := validateName(c.ShareName); err != nil {
 		return err
 	}
-	if !filepath.IsAbs(c.MountPath) || filepath.Clean(c.MountPath) != c.MountPath || c.MountPath == "/" {
+	if !filepath.IsAbs(c.MountPath) || filepath.Clean(c.MountPath) != c.MountPath || c.MountPath == "/" || !safeMountPath(c.MountPath) {
 		return errors.New("Time Machine mountPath must be an absolute, clean, dedicated directory")
 	}
 	if c.QuotaBytes < MinQuotaBytes {
@@ -179,6 +179,24 @@ func meshAddress(a netip.Addr) bool {
 	// 1918 "private" space.
 	cgnat := netip.MustParsePrefix("100.64.0.0/10")
 	return a.Is4() && cgnat.Contains(a)
+}
+
+// safeMountPath refuses a path that could not sit on one smb.conf line as
+// written: RenderSambaShare emits it verbatim, so a control character or a
+// character Samba reads as structure (continuation, comment, section,
+// assignment) would add directives or a whole share. Surrounding space is
+// refused too, since Samba trims it and would serve a different directory.
+// Refused, never escaped; internal/smbshare applies the same rule.
+func safeMountPath(s string) bool {
+	if len(s) > 1024 || strings.TrimSpace(s) != s {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < 0x20 || s[i] == 0x7f {
+			return false
+		}
+	}
+	return !strings.ContainsAny(s, "\\;#[]=")
 }
 
 func validateName(s string) error {

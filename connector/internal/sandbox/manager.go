@@ -905,7 +905,9 @@ func consoleSnippet(text string) string {
 	snippet := strings.Join(kept, " | ")
 	const max = 2000
 	if len(snippet) > max {
-		snippet = "..." + snippet[len(snippet)-max:]
+		// The byte cut can land inside a multi-byte character (guest consoles
+		// print localized text); drop the fragment so the error stays valid UTF-8.
+		snippet = "..." + strings.ToValidUTF8(snippet[len(snippet)-max:], "")
 	}
 	return snippet
 }

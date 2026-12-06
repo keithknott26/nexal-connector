@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestReadTailReturnsOnlyTrailingBytes(t *testing.T) {
@@ -52,5 +53,20 @@ func TestConsoleSnippet(t *testing.T) {
 	long := consoleSnippet(strings.Repeat("x", 5000))
 	if len(long) != 2003 || !strings.HasPrefix(long, "...") || strings.Trim(long[3:], "x") != "" {
 		t.Fatalf("long snippet not truncated to a 2000-byte tail: len=%d", len(long))
+	}
+}
+
+// The 2000-byte tail cut is a byte cut; when it lands inside a multi-byte
+// character the leading fragment must be dropped, not passed on as invalid
+// UTF-8 in the boot error.
+func TestConsoleSnippetKeepsValidUTF8WhenCutSplitsRune(t *testing.T) {
+	// 2000 bytes of two-byte runes plus one ASCII byte: the 2000-byte tail
+	// starts on the continuation byte of the first "é".
+	got := consoleSnippet(strings.Repeat("é", 1000) + "x")
+	if !utf8.ValidString(got) {
+		t.Fatalf("snippet is not valid UTF-8, starts %q", got[:6])
+	}
+	if want := "..." + strings.Repeat("é", 999) + "x"; got != want {
+		t.Fatalf("snippet = %d bytes starting %q, want the 999 whole runes of the tail", len(got), got[:7])
 	}
 }

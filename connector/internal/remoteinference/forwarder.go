@@ -213,17 +213,30 @@ func fail(w http.ResponseWriter, code int, msg string) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"message": msg, "type": "pool_unavailable"}})
 }
 
+// renameModelLimit is the largest body renameModel reads into memory to rewrite.
+var renameModelLimit = 64 << 20
+
 // renameModel rewrites a JSON body's "model": "<id>" to "default_model", the name the pool's server answers to.
 // Anything else (another name, a body that is not JSON, one over 64 MB) passes unchanged.
 func renameModel(r *http.Request, id string) {
-	body, err := io.ReadAll(io.LimitReader(r.Body, 64<<20+1))
-	_ = r.Body.Close()
+	orig := r.Body
+	body, err := io.ReadAll(io.LimitReader(orig, int64(renameModelLimit)+1))
+	if err == nil && len(body) > renameModelLimit {
+		// Too large to rewrite. Only the first part was read, so pass that on followed by the rest
+		// still unread; the length headers already describe the whole body and stay as they are.
+		r.Body = struct {
+			io.Reader
+			io.Closer
+		}{io.MultiReader(bytes.NewReader(body), orig), orig}
+		return
+	}
+	_ = orig.Close()
 	restore := func(b []byte) {
 		r.Body = io.NopCloser(bytes.NewReader(b))
 		r.ContentLength = int64(len(b))
 		r.Header.Del("Transfer-Encoding")
 	}
-	if err != nil || len(body) > 64<<20 {
+	if err != nil {
 		restore(body)
 		return
 	}

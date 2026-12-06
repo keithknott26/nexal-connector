@@ -45,3 +45,26 @@ func TestForwarderNamesThePoolModel(t *testing.T) {
 		t.Fatalf("other name changed: %s", got)
 	}
 }
+
+// A body too large to rewrite is passed on whole, not cut off at the size limit.
+func TestRenameModelPassesAnOversizedBodyWhole(t *testing.T) {
+	old := renameModelLimit
+	renameModelLimit = 32
+	defer func() { renameModelLimit = old }()
+	body := `{"model":"qwen3-4b-q4","messages":[{"role":"user","content":"` + strings.Repeat("x", 200) + `"}]}`
+	r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body))
+	renameModel(r, "qwen3-4b-q4")
+	got, err := io.ReadAll(r.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != body {
+		t.Fatalf("oversized body changed: %d bytes of %d: %s", len(got), len(body), got)
+	}
+	if r.ContentLength != int64(len(body)) {
+		t.Fatalf("content length %d, want %d", r.ContentLength, len(body))
+	}
+	if err := r.Body.Close(); err != nil {
+		t.Fatal(err)
+	}
+}

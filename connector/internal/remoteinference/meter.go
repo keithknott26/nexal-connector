@@ -370,7 +370,9 @@ func (m *Meter) Stats() *Stats {
 		OffloadRequests: s.Totals.OffloadRequests, OffloadTokens: s.Totals.OffloadTokens,
 		Minutes: []StatsMinute{}, Prompts: []StatsPrompt{}}
 	if len(st.OffloadName) > 40 {
-		st.OffloadName = st.OffloadName[:40]
+		// A cut inside a multi-byte character would leave a broken tail that
+		// JSON encoding turns into U+FFFD; drop the partial rune instead.
+		st.OffloadName = strings.ToValidUTF8(st.OffloadName[:40], "")
 	}
 	step := float64(s.BucketSeconds)
 	for _, p := range s.Points {

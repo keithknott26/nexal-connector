@@ -2,7 +2,9 @@ package remoteinference
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestStatsIsNilUntilSomethingIsAnswered(t *testing.T) {
@@ -60,5 +62,22 @@ func TestStatsStaysWithinWhatTheCoordinatorAccepts(t *testing.T) {
 	}
 	if b, _ := json.Marshal(st); len(b) > 4096 {
 		t.Fatalf("summary is %d bytes; the coordinator stores at most 4096", len(b))
+	}
+}
+
+func TestStatsOffloadNameStaysValidUTF8WhenTheBoundCutsARune(t *testing.T) {
+	m := NewMeter()
+	m.Add(Offload, 1)
+	// 39 ASCII bytes then a 2-byte rune: the 40-byte bound lands mid-rune.
+	m.Done(Offload, 0, strings.Repeat("a", 39)+"é and more")
+	st := m.Stats()
+	if st == nil {
+		t.Fatal("expected stats")
+	}
+	if !utf8.ValidString(st.OffloadName) {
+		t.Fatalf("offload name %q is not valid UTF-8", st.OffloadName)
+	}
+	if st.OffloadName != strings.Repeat("a", 39) {
+		t.Fatalf("offload name %q, want the 39 whole characters before the cut", st.OffloadName)
 	}
 }

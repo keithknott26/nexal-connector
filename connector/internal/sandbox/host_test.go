@@ -19,6 +19,36 @@ func TestParseDFFree(t *testing.T) {
 	}
 }
 
+// A filesystem name containing spaces shifts every column; Available must still
+// be the field before Capacity, not whatever lands fourth from the left.
+func TestParseDFFreeFilesystemNameWithSpaces(t *testing.T) {
+	const hdr = "Filesystem 1024-blocks Used Available Capacity Mounted on\n"
+	for name, line := range map[string]string{
+		"smb share":         "//user@nas/My Share 1000 600 400 60% /Volumes/My Share",
+		"two spaces":        "//user@nas/A B C 1000 600 400 60% /Volumes/x",
+		"automount map":     "map auto_home 1000 600 400 60% /System/Volumes/Data/home",
+		"mount with spaces": "/dev/disk5s1 1000 600 400 60% /Volumes/Disk 1 2 3 4% full",
+		"plain":             "/dev/disk3s5 1000 600 400 60% /",
+	} {
+		got, err := ParseDFFree(hdr + line + "\n")
+		if err != nil || got != 400<<10 {
+			t.Errorf("%s: got %d err %v, want %d", name, got, err, 400<<10)
+		}
+	}
+}
+
+// A kilobyte count too large to express in bytes is refused, not wrapped.
+func TestParseDFFreeOverflow(t *testing.T) {
+	const hdr = "Filesystem 1024-blocks Used Available Capacity Mounted on\n"
+	if got, err := ParseDFFree(hdr + "/dev/x 1 2 18014398509481984 5% /\n"); err == nil {
+		t.Fatalf("expected error, got %d", got)
+	}
+	got, err := ParseDFFree(hdr + "/dev/x 1 2 18014398509481983 5% /\n")
+	if err != nil || got != 18014398509481983<<10 {
+		t.Fatalf("got %d err %v", got, err)
+	}
+}
+
 func TestParseDFFreeMalformed(t *testing.T) {
 	for name, out := range map[string]string{
 		"empty":          "",

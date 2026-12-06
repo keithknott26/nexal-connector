@@ -21,6 +21,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -250,6 +251,15 @@ func errorMessage(raw []byte) string {
 			msg = v.Message
 		}
 	}
+	// The message is printed to the owner's terminal, so nothing a terminal treats as a control function may
+	// survive: C0 (ESC), DEL, and the C1 range, where U+009B is a one-rune CSI honoured like ESC [. Whitespace
+	// controls (newline, tab, NEL) are left for Fields to turn into single spaces, so words stay separated.
+	msg = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && !unicode.IsSpace(r) {
+			return -1
+		}
+		return r
+	}, msg)
 	msg = strings.Join(strings.Fields(msg), " ")
 	if len(msg) > 300 {
 		// Cut on a rune boundary so a multi-byte character is never split.

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -377,5 +378,32 @@ func TestDoRefusesMissingKeyAndUnreadableReplies(t *testing.T) {
 	err := c.do(context.Background(), http.MethodGet, "/x", nil, nil)
 	if err == nil || !strings.Contains(err.Error(), "could not reach RunPod") || strings.Contains(err.Error(), testKey) {
 		t.Fatalf("want a key-free transport error, got %v", err)
+	}
+}
+
+// A RunPod error message ends up in text printed to the owner's terminal, so no terminal control function may
+// survive: C0 (ESC, NUL), DEL, and the C1 range, where U+009B is a single-rune CSI. Whitespace controls still
+// separate words, and printable non-ASCII text is kept.
+func TestErrorMessageStripsControlCharacters(t *testing.T) {
+	body, err := json.Marshal(map[string]string{"error": "bad\x1b[31m gpu\u009b2J\x7f\x00 type\r\nnext\u0085line\ttab"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := errorMessage(body), "bad[31m gpu2J type next line tab"; got != want {
+		t.Fatalf("errorMessage = %q, want %q", got, want)
+	}
+	// A control between two spaces must not leave a double space behind.
+	if got := errorMessage([]byte(`{"error":"a \u001b b"}`)); got != "a b" {
+		t.Fatalf("control between spaces: %q", got)
+	}
+	if got := errorMessage([]byte(`{"error":"quota dépassé — 25 GPU"}`)); got != "quota dépassé — 25 GPU" {
+		t.Fatalf("printable text was dropped: %q", got)
+	}
+	// The same holds end to end: the Error returned by a failed call carries no control characters.
+	e := &Error{Status: 400, Message: errorMessage(body)}
+	for _, r := range e.Error() {
+		if unicode.IsControl(r) {
+			t.Fatalf("control character %U in %q", r, e.Error())
+		}
 	}
 }

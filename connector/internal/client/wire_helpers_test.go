@@ -3,6 +3,7 @@ package client
 import (
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestWireTimestampNormalizesToUTCMillis(t *testing.T) {
@@ -43,5 +44,15 @@ func TestContainsGuestStatusAcceptsOnlyLiveStates(t *testing.T) {
 		if containsGuestStatus(s) {
 			t.Errorf("%q should not be a live guest status", s)
 		}
+	}
+}
+
+func TestCleanMessageByteBoundWithMultiByteRunes(t *testing.T) {
+	got := cleanMessage(strings.Repeat("世", 200))
+	if len(got) > 240 {
+		t.Errorf("cleanMessage length = %d bytes, want <= 240", len(got))
+	}
+	if !utf8.ValidString(got) {
+		t.Errorf("cleanMessage produced invalid UTF-8: %q", got)
 	}
 }

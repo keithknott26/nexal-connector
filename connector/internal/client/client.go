@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"nexal/connector/internal/config"
 	"nexal/connector/internal/observability"
@@ -409,6 +410,9 @@ func cleanMessage(m string) string {
 			break
 		}
 		if unicode.IsPrint(r) {
+			if b.Len()+utf8.RuneLen(r) > 240 { // keep the 240-byte bound strict for multi-byte runes
+				break
+			}
 			b.WriteRune(r)
 		} else if unicode.IsSpace(r) {
 			b.WriteByte(' ')

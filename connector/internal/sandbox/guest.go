@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"strings"
 	"time"
 )
 
@@ -131,7 +132,9 @@ func exchangeGuest(conn net.Conn, c GuestCommand) (GuestReply, error) {
 		}
 	}
 	if len(rep.Error) > 200 {
-		rep.Error = rep.Error[:200]
+		// The byte bound can land inside a multi-byte character; drop the
+		// partial rune so the reported error stays valid UTF-8.
+		rep.Error = strings.ToValidUTF8(rep.Error[:200], "")
 	}
 	if !rep.OK {
 		if rep.Error == "" {

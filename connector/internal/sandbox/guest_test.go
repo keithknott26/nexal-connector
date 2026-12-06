@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestValidateGuestCommand(t *testing.T) {
@@ -118,5 +119,17 @@ func TestExchangeGuestHandlesUntrustedReplies(t *testing.T) {
 	rep, err := run(`{"ok":false,"error":"` + strings.Repeat("x", 500) + `"}` + "\n")
 	if err == nil || len(rep.Error) != 200 {
 		t.Fatalf("long error: len=%d err=%v, want truncated to 200", len(rep.Error), err)
+	}
+
+	// The 200-byte bound can land inside a multi-byte character: the partial
+	// rune is dropped rather than left in the reported error.
+	rep, err = run(`{"ok":false,"error":"` + strings.Repeat("x", 199) + strings.Repeat("é", 20) + `"}` + "\n")
+	if want := strings.Repeat("x", 199); err == nil || rep.Error != want || !utf8.ValidString(err.Error()) {
+		t.Fatalf("mid-rune bound: error %q (%d bytes) err=%v, want the 199-byte ASCII prefix", rep.Error, len(rep.Error), err)
+	}
+	// A bound that lands on a rune boundary keeps all 200 bytes.
+	rep, _ = run(`{"ok":false,"error":"` + strings.Repeat("é", 150) + `"}` + "\n")
+	if want := strings.Repeat("é", 100); rep.Error != want {
+		t.Fatalf("on-boundary bound: error is %d bytes, want 200", len(rep.Error))
 	}
 }

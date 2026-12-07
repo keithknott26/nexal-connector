@@ -314,11 +314,19 @@ func MeasureOn(ctx context.Context, tunnelAddr string, port, payloadBytes int) (
 	}
 	defer conn.Close()
 	_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
+	// The dial honours ctx but a blocked read or write does not, so a peer that accepts and
+	// then stalls would hold the caller (and agent shutdown) for the whole 30 s deadline after
+	// ctx ended. Expiring the deadline when ctx ends unblocks the transfer at once.
+	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Now()) })
+	defer stop()
 
 	// Send 4-byte payload length request.
 	var sizeBuf [4]byte
 	binary.BigEndian.PutUint32(sizeBuf[:], uint32(payloadBytes))
 	if _, err := conn.Write(sizeBuf[:]); err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			err = ctxErr // the deadline error above was only how the cancellation reached the socket
+		}
 		return 0, 0, fmt.Errorf("bandwidth test write: %w", err)
 	}
 
@@ -332,6 +340,9 @@ func MeasureOn(ctx context.Context, tunnelAddr string, port, payloadBytes int) (
 		if err != nil {
 			if err == io.EOF && received >= payloadBytes {
 				break
+			}
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				err = ctxErr
 			}
 			return 0, 0, fmt.Errorf("bandwidth test read: %w (got %d/%d)", err, received, payloadBytes)
 		}

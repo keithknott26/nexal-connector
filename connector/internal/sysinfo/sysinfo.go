@@ -24,6 +24,7 @@ import (
 	"net/netip"
 	"os/exec"
 	"reflect"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -284,9 +285,18 @@ func profilerField(out []byte, field string) string {
 	return ""
 }
 
-// parseTherm reads `pmset -g therm`. A recorded CPU_Speed_Limit below 100
-// means the kernel is throttling for heat; "No thermal warning level has been
-// recorded" or a limit of 100 is nominal.
+// warningLevelPattern matches the line pmset prints once a warning level HAS
+// been recorded: "Thermal warning level: N" or "Performance warning level: N".
+// It is the same shape internal/contribution reads, so the panel and the
+// contribution gate cannot disagree about one pmset output.
+var warningLevelPattern = regexp.MustCompile(`(?mi)^\s*(?:thermal|performance) warning level:?\s*=?\s*([0-9]{1,3})\s*$`)
+
+// parseTherm reads `pmset -g therm`. A recorded CPU_Speed_Limit below 100 or a
+// nonzero thermal/performance warning level means the kernel is throttling for
+// heat; "No thermal warning level has been recorded" or a limit of 100 is
+// nominal. The warning level is checked before the nominal signals because the
+// two warning levels are reported independently: a performance warning can sit
+// beside "No thermal warning level has been recorded" or a full speed limit.
 func parseTherm(out []byte) string {
 	values := map[string]string{}
 	scanner := bufio.NewScanner(bytes.NewReader(out))
@@ -301,6 +311,11 @@ func parseTherm(out []byte) string {
 	}
 	if level, err := strconv.Atoi(values["Thermal_Level"]); err == nil && level > 0 {
 		return ThermalThrottled
+	}
+	for _, m := range warningLevelPattern.FindAllSubmatch(out, -1) {
+		if level, err := strconv.Atoi(string(m[1])); err == nil && level > 0 {
+			return ThermalThrottled
+		}
 	}
 	if strings.Contains(string(out), "No thermal warning level has been recorded") || values["CPU_Speed_Limit"] == "100" || values["Thermal_Level"] == "0" {
 		return ThermalNominal

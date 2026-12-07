@@ -404,6 +404,17 @@ func TestParseThermBranches(t *testing.T) {
 		{"speed limit below 100 beats thermal level 0", "CPU_Speed_Limit = 50\nThermal_Level = 0\n", ThermalThrottled},
 		{"empty output is unknown", "", ThermalUnknown},
 		{"unparseable values are unknown", "CPU_Speed_Limit = abc\n", ThermalUnknown},
+		// A recorded warning level is a positive statement of thermal pressure,
+		// and neither a full speed limit nor the OTHER level's "nothing
+		// recorded" note may hide it.
+		{"warning level alone throttles", "Thermal warning level: 2\n", ThermalThrottled},
+		{"warning level beats speed limit 100", "CPU_Speed_Limit \t= 100\nThermal warning level: 2\n", ThermalThrottled},
+		{"performance warning beats the thermal no-record note",
+			"Note: No thermal warning level has been recorded\nPerformance warning level: 1\n", ThermalThrottled},
+		{"warning level 0 beside speed limit 100 is nominal", "CPU_Speed_Limit = 100\nThermal warning level: 0\n", ThermalNominal},
+		{"warning level 0 alone is unknown", "Thermal warning level: 0\n", ThermalUnknown},
+		{"the no-record notes are not a warning level",
+			"Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\n", ThermalNominal},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

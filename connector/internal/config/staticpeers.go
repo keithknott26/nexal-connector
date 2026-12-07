@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // Static cross-VLAN peers: the owner names a peer's address because mDNS cannot
@@ -79,9 +80,11 @@ func (p StaticPeer) Validate() error {
 	if !validDeviceFingerprint(p.Fingerprint) {
 		return errors.New("static peer fingerprint must be 64 lowercase hex characters (pool.DeviceID)")
 	}
-	if len(p.Label) > 64 || strings.ContainsAny(p.Label, "\r\n\t") {
+	if len(p.Label) > 64 || strings.ContainsFunc(p.Label, unicode.IsControl) {
 		// A label is printed in CLI JSON and a UI; control characters in it are
-		// how a log line or a terminal gets forged.
+		// how a log line or a terminal gets forged. That means every C0 and C1
+		// control, not only line breaks: ESC (U+001B) and CSI (U+009B) start the
+		// escape sequences that recolour, erase or retitle a terminal.
 		return errors.New("static peer label must be at most 64 bytes and contain no control characters")
 	}
 	return nil

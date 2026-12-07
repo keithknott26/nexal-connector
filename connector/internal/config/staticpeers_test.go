@@ -80,8 +80,15 @@ func TestStaticPeerValidation(t *testing.T) {
 	if err := (StaticPeer{Endpoint: "https://203.0.113.9:8443", Fingerprint: fpA}).Validate(); err == nil {
 		t.Fatal("public endpoint accepted")
 	}
-	if err := (StaticPeer{Endpoint: "https://10.20.0.5:8443", Fingerprint: fpA, Label: "a\nb"}).Validate(); err == nil {
-		t.Fatal("control character in label accepted")
+	// Line breaks forge a log line; ESC, DEL and the C1 CSI drive a terminal.
+	for _, label := range []string{"a\nb", "a\tb", "a\x1b[2Jb", "a\x00b", "a\x7fb", "a\u009b31mb", "a\u0085b"} {
+		if err := (StaticPeer{Endpoint: "https://10.20.0.5:8443", Fingerprint: fpA, Label: label}).Validate(); err == nil {
+			t.Fatalf("control character in label %q accepted", label)
+		}
+	}
+	// Printable non-ASCII is an ordinary label, not a control character.
+	if err := (StaticPeer{Endpoint: "https://10.20.0.5:8443", Fingerprint: fpA, Label: "Büro – VLAN 20 🖥"}).Validate(); err != nil {
+		t.Fatalf("printable non-ASCII label refused: %v", err)
 	}
 }
 

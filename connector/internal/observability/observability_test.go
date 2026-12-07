@@ -375,3 +375,33 @@ func TestCountedBodyCountsBytesReadAndPropagatesEOF(t *testing.T) {
 		t.Errorf("count called %d times, want 3 (EOF read with n=0 must not count)", calls)
 	}
 }
+
+// net/http recognises an empty request body only by identity with http.NoBody.
+// Wrapping it made an empty POST go out chunked, with no Content-Length.
+func TestTransportKeepsEmptyRequestBodyRecognisable(t *testing.T) {
+	type seen struct {
+		length   int64
+		encoding []string
+	}
+	got := make(chan seen, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		got <- seen{r.ContentLength, r.TransferEncoding}
+	}))
+	defer server.Close()
+	client := &http.Client{Transport: Transport{Base: http.DefaultTransport}}
+	req, err := http.NewRequest("POST", server.URL+"/api/hosts", strings.NewReader(""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if req.Body != http.NoBody {
+		t.Fatal("test request does not carry http.NoBody")
+	}
+	response, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = response.Body.Close()
+	if s := <-got; s.length != 0 || len(s.encoding) != 0 {
+		t.Fatalf("empty body sent with Content-Length %d, Transfer-Encoding %v; want 0 and none", s.length, s.encoding)
+	}
+}

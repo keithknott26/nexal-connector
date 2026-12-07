@@ -103,7 +103,9 @@ func (t Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	defer span.End()
 	copy := req.Clone(ctx)
 	propagation.TraceContext{}.Inject(ctx, propagation.HeaderCarrier(copy.Header))
-	if copy.Body != nil {
+	// net/http knows an empty body only by identity with http.NoBody; wrapping it
+	// would send an empty POST chunked instead of with Content-Length: 0.
+	if copy.Body != nil && copy.Body != http.NoBody {
 		copy.Body = &countedBody{ReadCloser: copy.Body, count: func(n int64) { payload.Add(ctx, n, metric.WithAttributes(attribute.String("direction", "sent"))) }}
 	}
 	start := time.Now()

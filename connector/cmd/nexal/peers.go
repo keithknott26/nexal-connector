@@ -190,9 +190,7 @@ func peersProve(ctx context.Context, args []string) error {
 		}
 	}
 	var invitation pool.Invitation
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&invitation); err != nil {
+	if err := decodePastedJSON(raw, &invitation); err != nil {
 		return fmt.Errorf("invitation is not valid: %w", err)
 	}
 
@@ -215,6 +213,23 @@ func peersProve(ctx context.Context, args []string) error {
 		},
 		"next": "run `nexal peers accept` on the inviting Mac with this proof",
 	})
+}
+
+// decodePastedJSON decodes the one JSON document an operator carried between
+// machines. Unknown fields are refused, and so is anything but whitespace after
+// the document: Decode stops at the end of the first value, so two invitations
+// or proofs pasted together would otherwise be answered as though only the
+// first had been given, with nothing to say the rest was ignored.
+func decodePastedJSON(raw []byte, target any) error {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(target); err != nil {
+		return err
+	}
+	if _, err := decoder.Token(); err != io.EOF {
+		return errors.New("unexpected data after the JSON document")
+	}
+	return nil
 }
 
 // wireProof is the transported form. ed25519 keys and signatures are base64 in
@@ -246,9 +261,7 @@ func peersAccept(args []string) error {
 		}
 	}
 	var wire wireProof
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&wire); err != nil {
+	if err := decodePastedJSON(raw, &wire); err != nil {
 		return fmt.Errorf("proof is not valid: %w", err)
 	}
 	publicKey, err := base64.StdEncoding.DecodeString(wire.PublicKey)

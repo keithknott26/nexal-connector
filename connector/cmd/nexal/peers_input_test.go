@@ -23,9 +23,12 @@ func TestPeersInviteProveAcceptRejectBadInput(t *testing.T) {
 		{"prove without invitation", []string{"prove", "--config", cfg}, "usage: nexal peers prove"},
 		{"prove with non-JSON", []string{"prove", "--config", cfg, "--invitation", "not json"}, "invitation is not valid"},
 		{"prove with unknown field", []string{"prove", "--config", cfg, "--invitation", `{"bogus":1}`}, "invitation is not valid"},
+		{"prove with two invitations", []string{"prove", "--config", cfg, "--invitation", `{"id":"a"} {"id":"b"}`}, "invitation is not valid: unexpected data after the JSON document"},
+		{"prove with trailing text", []string{"prove", "--config", cfg, "--invitation", `{"id":"a"}]`}, "invitation is not valid: unexpected data after the JSON document"},
 		{"accept without proof", []string{"accept", "--config", cfg}, "usage: nexal peers accept"},
 		{"accept with non-JSON", []string{"accept", "--config", cfg, "--proof", "nope"}, "proof is not valid"},
 		{"accept with unknown field", []string{"accept", "--config", cfg, "--proof", `{"extra":1}`}, "proof is not valid"},
+		{"accept with two proofs", []string{"accept", "--config", cfg, "--proof", `{"invitationId":"a"}{"invitationId":"b"}`}, "proof is not valid: unexpected data after the JSON document"},
 		{"accept with bad public key", []string{"accept", "--config", cfg, "--proof", `{"publicKey":"!!!"}`}, "publicKey is not valid base64"},
 		{"accept with bad signature", []string{"accept", "--config", cfg, "--proof", `{"publicKey":"AAAA","signature":"!!!"}`}, "signature is not valid base64"},
 	}

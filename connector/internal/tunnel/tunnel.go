@@ -45,6 +45,23 @@ type Evidence struct {
 var versionRE = regexp.MustCompile(`^[0-9]{4}\.[0-9]{1,2}\.[0-9]{1,3}$`)
 var hostnameRE = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$`)
 
+// validHostname accepts only a lowercase multi-label DNS name. The pattern
+// bounds the alphabet and total length; the loop applies the per-label rules
+// it cannot express: 1 to 63 characters, no leading or trailing hyphen. A name
+// that breaks them can never match a request, so the generated ingress would
+// answer 404 for everything while the tunnel still reported itself connected.
+func validHostname(h string) bool {
+	if !hostnameRE.MatchString(h) || !strings.Contains(h, ".") {
+		return false
+	}
+	for _, label := range strings.Split(h, ".") {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+	}
+	return true
+}
+
 func Validate(t config.Tunnel, listen string) error {
 	if err := config.ValidateListen(listen); err != nil {
 		return err
@@ -70,7 +87,7 @@ func Validate(t config.Tunnel, listen string) error {
 	if strings.TrimSpace(t.VerificationMethod) == "" || len(t.VerificationMethod) > 512 {
 		return errors.New("record provenance verification method and any missing publisher evidence")
 	}
-	if !hostnameRE.MatchString(t.Hostname) || !strings.Contains(t.Hostname, ".") || strings.Contains(t.Hostname, "..") {
+	if !validHostname(t.Hostname) {
 		return errors.New("explicit tunnel hostname required")
 	}
 	st, err := os.Lstat(t.Binary)

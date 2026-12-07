@@ -38,6 +38,9 @@ func TestValidateRejectsEachPinDefect(t *testing.T) {
 		{"dotless hostname", func(_ *testing.T, p *config.Tunnel) { p.Hostname = "localhost" }, "hostname"},
 		{"uppercase hostname", func(_ *testing.T, p *config.Tunnel) { p.Hostname = "Host.Example.test" }, "hostname"},
 		{"double-dot hostname", func(_ *testing.T, p *config.Tunnel) { p.Hostname = "host..example.test" }, "hostname"},
+		{"hyphen-led label", func(_ *testing.T, p *config.Tunnel) { p.Hostname = "host.-example.test" }, "hostname"},
+		{"hyphen-ended label", func(_ *testing.T, p *config.Tunnel) { p.Hostname = "host-.example.test" }, "hostname"},
+		{"oversized label", func(_ *testing.T, p *config.Tunnel) { p.Hostname = strings.Repeat("a", 64) + ".example.test" }, "hostname"},
 		{"missing binary", func(_ *testing.T, p *config.Tunnel) { p.Binary = filepath.Join(filepath.Dir(p.Binary), "gone") }, "pinned binary must be regular"},
 		{"world-writable binary", func(t *testing.T, p *config.Tunnel) {
 			if err := os.Chmod(p.Binary, 0702); err != nil {
@@ -72,5 +75,17 @@ func TestValidateRejectsEachPinDefect(t *testing.T) {
 	}
 	if err := Validate(fixture(t), listen); err != nil {
 		t.Fatalf("unmutated fixture rejected: %v", err)
+	}
+}
+
+// TestValidHostnameAcceptsOrdinaryNames guards the label rules against
+// over-rejecting: interior hyphens, digits and a full 63-character label are
+// all legitimate tunnel hostnames.
+func TestValidHostnameAcceptsOrdinaryNames(t *testing.T) {
+	for _, h := range []string{"host.example.test", "my-mac.example.test", "a.b", "1.example.test",
+		"xn--bcher-kva.example.test", strings.Repeat("a", 63) + ".example.test"} {
+		if !validHostname(h) {
+			t.Errorf("%q rejected", h)
+		}
 	}
 }

@@ -282,10 +282,29 @@ func validHostnameState(state string) bool {
 	}
 }
 
+// isNexalHostname accepts only a syntactically plain DNS name under the neXal
+// mesh domain. The panel builds smb:// and vnc:// links by placing this value
+// straight after the scheme, so a suffix check alone is not enough: in
+// "other.example#.mesh.nexal.systems" or "other.example:5900?.mesh.nexal.systems"
+// the URL host is other.example. Every label must therefore be letters, digits
+// and inner hyphens, which leaves no character a URL parser treats as a delimiter.
 func isNexalHostname(host string) bool {
-	return len(host) > len(".mesh.nexal.systems") && len(host) <= 253 &&
-		strings.HasSuffix(strings.ToLower(host), ".mesh.nexal.systems") &&
-		!strings.ContainsAny(host, "/\\@ \t\r\n")
+	const suffix = ".mesh.nexal.systems"
+	if len(host) <= len(suffix) || len(host) > 253 || !strings.HasSuffix(strings.ToLower(host), suffix) {
+		return false
+	}
+	for _, label := range strings.Split(host, ".") {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for i := 0; i < len(label); i++ {
+			c := label[i]
+			if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-') {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 type UnavailableProvider struct{}

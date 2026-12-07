@@ -141,7 +141,7 @@ func (m Mapping) Summary() string {
 	case MappingEndpointDependent:
 		return "NAT used a different mapping per destination (endpoint-dependent/symmetric); hole punching between two such peers will fail and would need a relay"
 	}
-	return "NAT mapping behaviour is unknown: fewer than two servers answered, so no comparison was possible"
+	return "NAT mapping behaviour is unknown: fewer than two servers answered over the same IP version, so no comparison was possible"
 }
 
 // Observation is one server's answer, kept individually so a diagnostic can show
@@ -371,17 +371,39 @@ func (c *Client) Observe(ctx context.Context) (Result, error) {
 }
 
 // classify is the whole NAT judgement, and the conservative direction is
-// deliberate: fewer than two samples is UNKNOWN, never "independent".
+// deliberate: fewer than two comparable samples is UNKNOWN, never "independent".
+//
+// Samples are comparable only within one IP version. The exchanger dials the
+// first address each server name resolves to, so on a dual-stack host one
+// server can be reached over IPv4 and the other over IPv6. Those two reflexive
+// addresses always differ, and they say nothing about how the NAT maps a
+// second destination: reading the difference as "endpoint-dependent" would
+// tell an owner behind the most permissive NAT that they need a relay. A
+// family with a single sample therefore contributes nothing; any family whose
+// samples disagree is endpoint-dependent, whatever another family shows.
 func classify(seen []netip.AddrPort) Mapping {
-	if len(seen) < 2 {
-		return MappingUnknown
-	}
-	for _, addr := range seen[1:] {
-		if addr != seen[0] {
+	var first [2]netip.AddrPort
+	var have, agreed [2]bool
+	for _, sample := range seen {
+		// An IPv4 address carried in the IPv6 form is still the IPv4 mapping.
+		sample = netip.AddrPortFrom(sample.Addr().Unmap(), sample.Port())
+		family := 0
+		if !sample.Addr().Is4() {
+			family = 1
+		}
+		switch {
+		case !have[family]:
+			first[family], have[family] = sample, true
+		case sample != first[family]:
 			return MappingEndpointDependent
+		default:
+			agreed[family] = true
 		}
 	}
-	return MappingEndpointIndependent
+	if agreed[0] || agreed[1] {
+		return MappingEndpointIndependent
+	}
+	return MappingUnknown
 }
 
 func (c *Client) query(ctx context.Context, e Exchanger, server string, timeout time.Duration) (netip.AddrPort, bool, int, error) {

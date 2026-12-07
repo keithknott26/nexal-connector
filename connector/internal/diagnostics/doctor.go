@@ -194,7 +194,7 @@ func inspect(ctx context.Context, path string, probe, nat bool, d dependencies) 
 			if result.Mapping == stun.MappingEndpointDependent {
 				add("nat_mapping", "warning", "This NAT allocated a different mapping per destination (endpoint-dependent/symmetric). If peer-to-peer over the internet is implemented, this host will need a relay rather than a hole punch.")
 			} else if result.Mapping == stun.MappingUnknown {
-				add("nat_mapping", "not_checked", "Fewer than two STUN servers answered, so NAT mapping behaviour could not be compared. One sample is never a classification.")
+				add("nat_mapping", "not_checked", "Fewer than two STUN servers answered over the same IP version, so NAT mapping behaviour could not be compared. One sample is never a classification.")
 			} else {
 				add("nat_mapping", "pass", "Two servers saw the same mapping (endpoint-independent), so hole punching is plausible. It is NOT proven and is not implemented: only a real simultaneous dial would prove it.")
 			}

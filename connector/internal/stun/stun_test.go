@@ -275,6 +275,9 @@ func TestUnknownAndAlternateServerAttributesAreSkipped(t *testing.T) {
 func TestClassificationIsTriState(t *testing.T) {
 	a := netip.MustParseAddrPort("203.0.113.9:1111")
 	b := netip.MustParseAddrPort("203.0.113.9:2222")
+	v6 := netip.MustParseAddrPort("[2001:db8::9]:1111")
+	v6b := netip.MustParseAddrPort("[2001:db8::9]:2222")
+	mapped := netip.MustParseAddrPort("[::ffff:203.0.113.9]:1111")
 	cases := []struct {
 		name string
 		seen []netip.AddrPort
@@ -284,6 +287,13 @@ func TestClassificationIsTriState(t *testing.T) {
 		{"one sample is never a classification", []netip.AddrPort{a}, MappingUnknown},
 		{"same address from two servers", []netip.AddrPort{a, a}, MappingEndpointIndependent},
 		{"different port per destination", []netip.AddrPort{a, b}, MappingEndpointDependent},
+		// One server reached over IPv4 and the other over IPv6 always report
+		// different addresses; that is two single samples, not a symmetric NAT.
+		{"one sample per IP version is not a comparison", []netip.AddrPort{a, v6}, MappingUnknown},
+		{"agreement within IPv4 beside a lone IPv6 sample", []netip.AddrPort{a, v6, a}, MappingEndpointIndependent},
+		{"disagreement within IPv4 beside a lone IPv6 sample", []netip.AddrPort{v6, a, b}, MappingEndpointDependent},
+		{"disagreement within IPv6 outweighs IPv4 agreement", []netip.AddrPort{a, a, v6, v6b}, MappingEndpointDependent},
+		{"IPv4-mapped IPv6 form is the same IPv4 mapping", []netip.AddrPort{a, mapped}, MappingEndpointIndependent},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

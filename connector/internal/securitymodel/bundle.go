@@ -118,6 +118,12 @@ func Retrieve(ctx context.Context, source BundleSource, verifier SignatureVerifi
 		return nil, BundleManifest{}, errors.New("security bundle key unavailable")
 	}
 	defer zero(key)
+	// The signed manifest names AES-256-GCM. aes.NewCipher would also take a 16-
+	// or 24-byte key and silently open the bundle under AES-128/192, so the key
+	// size is checked here instead of being left to the cipher constructor.
+	if len(key) != 32 {
+		return nil, BundleManifest{}, errors.New("invalid security bundle key")
+	}
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, BundleManifest{}, errors.New("invalid security bundle key")

@@ -258,3 +258,40 @@ func TestRetrieveAndActivateErrorBranches(t *testing.T) {
 		t.Fatalf("same-revision reactivation: %v", err)
 	}
 }
+
+// The manifest is validated as AES-256-GCM, so a bundle that was really sealed
+// under a shorter AES key must not open even when the provider returns that key.
+func TestRetrieveRefusesKeyThatIsNotAES256(t *testing.T) {
+	now := time.Date(2026, 9, 23, 12, 0, 0, 0, time.UTC)
+	bundle, _ := sealedFixture(t, "device-1", now)
+	plain := []byte("proprietary model and rules")
+	for _, size := range []int{16, 24} {
+		key := make([]byte, size)
+		if _, err := rand.Read(key); err != nil {
+			t.Fatal(err)
+		}
+		block, err := aes.NewCipher(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		aead, err := cipher.NewGCM(block)
+		if err != nil {
+			t.Fatal(err)
+		}
+		weak := bundle
+		weak.Ciphertext = aead.Seal(nil, bundle.Nonce, plain, bundle.ManifestJSON)
+		provided := append([]byte(nil), key...)
+		got, _, err := Retrieve(context.Background(), bundleSource{weak}, digestVerifier{}, &keyFixture{key: provided}, "device-1", now)
+		if err == nil || got != nil {
+			t.Fatalf("a %d-byte key opened a bundle whose manifest says AES-256-GCM", size)
+		}
+		if err.Error() != "invalid security bundle key" {
+			t.Fatalf("%d-byte key: unexpected error %q", size, err)
+		}
+		for _, b := range provided {
+			if b != 0 {
+				t.Fatalf("%d-byte key was not zeroed after being refused", size)
+			}
+		}
+	}
+}

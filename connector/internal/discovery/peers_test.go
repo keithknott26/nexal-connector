@@ -2,6 +2,7 @@ package discovery
 
 import (
 	"net/netip"
+	"slices"
 	"testing"
 	"time"
 )
@@ -230,6 +231,26 @@ func TestMergeBoundsAndSanitizesItsInput(t *testing.T) {
 	}
 	if len(peers[0].Addresses) > 16 {
 		t.Fatalf("%d addresses retained", len(peers[0].Addresses))
+	}
+}
+
+func TestMergeDeduplicatesCoordinatorAddresses(t *testing.T) {
+	now := time.Unix(1700000000, 0)
+	// One endpoint stated three ways: as "lan", as "wan", and IPv4-mapped. It is
+	// a single dial candidate, not three timeouts in a row.
+	authorized := AuthorizedPeer{HostID: "mac2", Fingerprint: fpPeer, Addresses: []AddressClaim{
+		{Kind: "lan", Address: "192.168.4.7", Port: 8443},
+		{Kind: "wan", Address: "192.168.4.7", Port: 8443},
+		{Kind: "lan", Address: "::ffff:192.168.4.7", Port: 8443},
+		{Kind: "lan", Address: "192.168.4.7", Port: 9443},
+	}}
+	peers := Merge(authorizedSnapshot(authorized), nil, lanView(), now)
+	want := []netip.AddrPort{netip.MustParseAddrPort("192.168.4.7:8443"), netip.MustParseAddrPort("192.168.4.7:9443")}
+	if len(peers) != 1 || !slices.Equal(peers[0].Addresses, want) {
+		t.Fatalf("addresses = %+v, want %v", peers, want)
+	}
+	if !peers[0].Authorized || peers[0].Locality != LocalityLAN {
+		t.Fatalf("deduplication changed authorization or locality: %+v", peers[0])
 	}
 }
 

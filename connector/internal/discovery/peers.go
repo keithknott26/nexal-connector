@@ -360,7 +360,10 @@ func Merge(authorized Snapshot, seen []Candidate, link LinkView, now time.Time) 
 			if err != nil || claim.Port == 0 {
 				continue
 			}
-			p.Addresses = append(p.Addresses, netip.AddrPortFrom(addr.Unmap(), claim.Port))
+			// appendAddress, as for multicast candidates below: the directory can
+			// state one endpoint twice (as both "lan" and "wan", or once
+			// IPv4-mapped), and a repeated candidate is a repeated dial timeout.
+			p.Addresses = appendAddress(p.Addresses, netip.AddrPortFrom(addr.Unmap(), claim.Port))
 			p.Locality = closer(p.Locality, link.Classify(addr, false))
 		}
 		if _, exists := byFingerprint[a.Fingerprint]; !exists {

@@ -21,6 +21,10 @@ func Redact(s string) string {
 		if len(sub) != 3 || harmlessValue(sub[2]) {
 			return m
 		}
+		if strings.HasPrefix(sub[2], `\"`) {
+			// Keep the escaping, so the enclosing JSON string stays valid.
+			return sub[1] + `\"[redacted]\"`
+		}
 		return sub[1] + `"[redacted]"`
 	})
 	s = prefixedToken.ReplaceAllString(s, "[redacted]")
@@ -39,7 +43,10 @@ var (
 	bearer          = regexp.MustCompile(`(?i)(bearer\s+)[A-Za-z0-9._~+/=-]+`)
 	urlUserinfo     = regexp.MustCompile(`://[^/\s:@"]+:[^/\s@"]+@`)
 	// A key whose name says it holds a secret, in JSON ("key":"v") or k=v form.
-	secretField = regexp.MustCompile(`(?i)("?[A-Za-z_-]*(?:token|secret|password|passwd|passphrase|setup_?key|api_?key|private_?key|credential|psk)[A-Za-z_-]*"?\s*[:=]\s*)("(?:[^"\\]|\\.)*"|[^\s,}&]+)`)
+	// The quotes may be backslash-escaped (\"key\":\"v\"): that is how a JSON
+	// body looks once slog has written it as a string attribute, which is the
+	// form a log tail actually carries.
+	secretField = regexp.MustCompile(`(?i)(\\?"?[A-Za-z_-]*(?:token|secret|password|passwd|passphrase|setup_?key|api_?key|private_?key|credential|psk)[A-Za-z_-]*\\?"?\s*[:=]\s*)(\\"(?:[^"\\]|\\\\\\"|\\\\.)*\\"|"(?:[^"\\]|\\.)*"|[^\s,}&]+)`)
 	// Product and common vendor token shapes.
 	prefixedToken = regexp.MustCompile(`\b(?:enr|nxl|nxt|tok|sk|pk|hk|adm|ghp|gho|xox[abp])_[A-Za-z0-9_-]{8,}`)
 	macAddress    = regexp.MustCompile(`(?i)\b[0-9a-f]{2}(?::[0-9a-f]{2}){5}\b`)
@@ -48,6 +55,9 @@ var (
 )
 
 func harmlessValue(v string) bool {
+	if strings.HasPrefix(v, `\"`) {
+		v = strings.TrimSuffix(strings.TrimPrefix(v, `\"`), `\"`)
+	}
 	v = strings.Trim(v, `"`)
 	switch strings.ToLower(v) {
 	case "", "true", "false", "null", "[redacted]":

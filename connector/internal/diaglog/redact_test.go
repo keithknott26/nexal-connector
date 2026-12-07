@@ -1,6 +1,7 @@
 package diaglog
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -95,6 +96,41 @@ func TestIsLetter(t *testing.T) {
 	for _, r := range "09_-+/=é@[`{" {
 		if isLetter(r) {
 			t.Errorf("isLetter(%q) = true, want false", r)
+		}
+	}
+}
+
+// A JSON body logged as a slog string attribute reaches the log tail with its
+// quotes backslash-escaped; a secret in it must not survive on that account.
+func TestRedactSecretsInEscapedJSON(t *testing.T) {
+	cases := []struct{ name, in, want string }{
+		{"escaped body",
+			`{"msg":"pair failed","body":"{\"setup_key\":\"hunter2-short\",\"ok\":false}"}`,
+			`{"msg":"pair failed","body":"{\"setup_key\":\"[redacted]\",\"ok\":false}"}`},
+		{"space after colon and inside value",
+			`{"err":"bad response {\"token\": \"abc def\"}"}`,
+			`{"err":"bad response {\"token\": \"[redacted]\"}"}`},
+		{"escaped quote inside value",
+			`{"body":"{\"password\":\"a\\\"b c\",\"n\":1}"}`,
+			`{"body":"{\"password\":\"[redacted]\",\"n\":1}"}`},
+	}
+	for _, c := range cases {
+		got := Redact(c.in)
+		if got != c.want {
+			t.Errorf("%s: Redact(%q) = %q, want %q", c.name, c.in, got, c.want)
+		}
+		if !json.Valid([]byte(got)) {
+			t.Errorf("%s: redacted line is no longer valid JSON: %s", c.name, got)
+		}
+	}
+	for _, in := range []string{
+		`{"body":"{\"token\":true}"}`,
+		`{"body":"{\"password\":\"\"}"}`,
+		`{"body":"{\"api_key\":\"[redacted]\"}"}`,
+		`{"body":"{\"token_ttl\":42}"}`,
+	} {
+		if got := Redact(in); got != in {
+			t.Errorf("Redact(%q) = %q, want unchanged", in, got)
 		}
 	}
 }

@@ -96,3 +96,55 @@ func TestAvailableMatchesPresenceOfSystemTools(t *testing.T) {
 		t.Fatalf("Available() error %q does not explain the macOS requirement", err)
 	}
 }
+
+func TestExecRunnerFailureStripsTerminalControlCharacters(t *testing.T) {
+	sh := shPath(t)
+	// A failing command echoes back what it was given, so the text reaching the
+	// owner's terminal can carry an escape sequence that repaints the line, a
+	// one-rune CSI (U+009B), or a DEL that erases the character before it.
+	out, err := ExecRunner{}.Run(context.Background(), sh, "-c", `printf 'de\033[2Kni\177ed\302\233Jhere\n'; exit 1`)
+	if err == nil {
+		t.Fatal("expected failure")
+	}
+	for _, bad := range []string{"\x1b", "\x7f", "\u009b"} {
+		if strings.Contains(out, bad) {
+			t.Fatalf("output %q still carries control character %q", out, bad)
+		}
+		if strings.Contains(err.Error(), bad) {
+			t.Fatalf("error %q still carries control character %q", err, bad)
+		}
+	}
+	if out != "de[2KniedJhere" {
+		t.Fatalf("output = %q, want the visible text with control functions removed", out)
+	}
+	// Newline and tab are whitespace, not control functions: multi-line output
+	// stays readable instead of being run together.
+	out, err = ExecRunner{}.Run(context.Background(), sh, "-c", "printf 'first\\n\\tsecond\\n'; exit 1")
+	if err == nil {
+		t.Fatal("expected failure")
+	}
+	if out != "first\n\tsecond" {
+		t.Fatalf("output = %q, want newline and tab preserved", out)
+	}
+}
+
+func TestExecRunnerBoundHoldsAfterControlCharactersAreStripped(t *testing.T) {
+	sh := shPath(t)
+	// 3000 escapes strip to nothing, so the remaining text must be reported in
+	// full rather than measured against the bound before the strip.
+	out, err := ExecRunner{}.Run(context.Background(), sh, "-c", `i=0; while [ $i -lt 3000 ]; do printf '\033'; i=$((i+1)); done; printf tail; exit 1`)
+	if err == nil {
+		t.Fatal("expected failure")
+	}
+	if out != "tail" {
+		t.Fatalf("output = %q, want %q", out, "tail")
+	}
+	// Past the bound on visible characters alone, truncation still applies.
+	out, err = ExecRunner{}.Run(context.Background(), sh, "-c", `head -c 5000 /dev/zero | tr '\0' x; printf '\033[2K'; exit 1`)
+	if err == nil {
+		t.Fatal("expected failure")
+	}
+	if !strings.HasSuffix(out, "… (truncated)") || len(out) > 2048+len("… (truncated)") {
+		t.Fatalf("output not truncated after stripping: len=%d", len(out))
+	}
+}

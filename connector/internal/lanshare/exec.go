@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -28,7 +29,20 @@ func (ExecRunner) Run(ctx context.Context, name string, args ...string) (string,
 	text := strings.TrimSpace(string(out))
 	if err != nil {
 		// The command's own output is the useful part; the exit status alone says
-		// nothing actionable. Bounded so a runaway program cannot flood a terminal.
+		// nothing actionable. It is printed to the owner's terminal, so nothing a
+		// terminal treats as a control function may survive: C0 (ESC), DEL, and the
+		// C1 range, where U+009B is a one-rune CSI honoured like ESC [. A failing
+		// diskutil or sharing invocation echoes back the path it was given, so this
+		// text is not always the system tool's own wording. Whitespace controls
+		// (newline, tab) are kept so multi-line output stays readable.
+		text = strings.Map(func(r rune) rune {
+			if unicode.IsControl(r) && !unicode.IsSpace(r) {
+				return -1
+			}
+			return r
+		}, text)
+		text = strings.TrimSpace(text)
+		// Bounded so a runaway program cannot flood a terminal.
 		if len(text) > 2048 {
 			// Back up to a rune boundary so a multi-byte character is never split.
 			cut := 2048

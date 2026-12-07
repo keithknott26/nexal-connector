@@ -121,7 +121,10 @@ def parse_strings(text, path="<memory>"):
 
 
 def esc(s):
-    return s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\t", "\\t")
+    # A carriage return must be escaped too: written raw, the text-mode read in read_strings
+    # folds it into "\n" (universal newlines), silently changing the key or the translation.
+    return (s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+            .replace("\r", "\\r").replace("\t", "\\t"))
 
 
 def write_strings(path, entries):

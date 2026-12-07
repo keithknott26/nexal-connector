@@ -20,6 +20,18 @@ class ParseTests(unittest.TestCase):
             l10n.write_strings(p, e)
             self.assertEqual(sorted(l10n.read_strings(p)), sorted(e))
 
+    def test_carriage_return_survives_a_write_and_read(self):
+        # Written raw, a CR is folded into LF by the text-mode read: the key no longer
+        # matches the Swift source and "\r\n" in a translation becomes two line breaks.
+        e = l10n.parse_strings('"a\\rb" = "c\\r\\nd";')
+        self.assertEqual(e, [("a\rb", "c\r\nd", "")])
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "x.lproj", "Localizable.strings")
+            l10n.write_strings(p, e)
+            with open(p, "rb") as f:
+                self.assertNotIn(b"\r", f.read())
+            self.assertEqual(l10n.read_strings(p), e)
+
     def test_bad_syntax_is_reported_with_line(self):
         with self.assertRaises(l10n.StringsError) as ctx:
             l10n.parse_strings('"a" = "b"\n"c" = "d";')

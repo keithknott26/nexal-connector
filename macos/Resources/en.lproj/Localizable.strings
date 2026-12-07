@@ -1,3 +1,6 @@
+/* macos/Sources/NexalMac/InferenceThroughput.swift:271 */
+"%@ (no report yet)" = "%@ (no report yet)";
+
 /* macos/Sources/NexalMac/NetworkPanel.swift:578 */
 "%@ (this Mac)" = "%@ (this Mac)";
 
@@ -7,10 +10,16 @@
 /* macos/Sources/NexalMac/InferenceQuickStart.swift:219 */
 "%@ is running" = "%@ is running";
 
+/* macos/Sources/NexalMac/OverflowSettings.swift:296 */
+"%@ on %@" = "%@ on %@";
+
+/* macos/Sources/NexalMac/InferenceThroughput.swift:349 */
+"%@ requests, %@ tokens" = "%@ requests, %@ tokens";
+
 /* macos/Sources/NexalMac/NetworkPanel.swift:1244 */
 "%@ total" = "%@ total";
 
-/* macos/Sources/NexalMac/InferenceSection.swift:316 */
+/* macos/Sources/NexalMac/InferenceSection.swift:321 */
 "%lld %lld verified" = "%lld %lld verified";
 
 /* macos/Sources/NexalMac/DiagnosticsSettingsView.swift:234 */
@@ -31,17 +40,26 @@
 /* macos/Sources/NexalMac/ThrowawayHosting.swift:1353 */
 "3 days" = "3 days";
 
-/* macos/Sources/NexalMac/ConnectorSettingsView.swift:192 */
+/* macos/Sources/NexalMac/ConnectorSettingsView.swift:198 */
 "30 minutes" = "30 minutes";
 
 /* macos/Sources/NexalMac/ThrowawayHosting.swift:1352 */
 "4 hours" = "4 hours";
 
-/* macos/Sources/NexalMac/ConnectorSettingsView.swift:191 */
+/* macos/Sources/NexalMac/ConnectorSettingsView.swift:197 */
 "5 minutes" = "5 minutes";
 
 /* macos/Sources/NexalMac/CanarySettingsView.swift:55 */
 "A decoy file changed. This is a warning sign, not a malware diagnosis. Check this Mac with your own security software, make sure it is up to date, and follow its advice." = "A decoy file changed. This is a warning sign, not a malware diagnosis. Check this Mac with your own security software, make sure it is up to date, and follow its advice.";
+
+/* macos/Sources/NexalMac/OverflowSettings.swift:317 */
+"A listed peer's prompt leaves your network for the GPU provider. Callers see which backend answered." = "A listed peer's prompt leaves your network for the GPU provider. Callers see which backend answered.";
+
+/* macos/Sources/NexalMac/ConnectorSettingsView.swift:127 */
+"AI Offload" = "AI Offload";
+
+/* macos/Sources/NexalMac/OverflowSettings.swift:455 */
+"API keys are kept in the macOS Keychain, not in the settings file. Choose how traffic is offloaded under AI inference in the neXal panel." = "API keys are kept in the macOS Keychain, not in the settings file. Choose how traffic is offloaded under AI inference in the neXal panel.";
 
 /* macos/Sources/NexalMac/NetworkPanel.swift:393 */
 "AVG" = "AVG";
@@ -52,14 +70,17 @@
 /* macos/Sources/NexalMac/NetworkPanel.swift:862 */
 "About post-quantum protection" = "About post-quantum protection";
 
-/* macos/Sources/NexalMac/ConnectorSettingsView.swift:178 */
+/* macos/Sources/NexalMac/ConnectorSettingsView.swift:184 */
 "Accept distributed network tasks while I'm using my computer" = "Accept distributed network tasks while I'm using my computer";
 
-/* macos/Sources/NexalMac/ConnectorSettingsView.swift:188 */
+/* macos/Sources/NexalMac/ConnectorSettingsView.swift:194 */
 "Activity" = "Activity";
 
 /* macos/Sources/NexalMac/NetworkPanel.swift:1071 */
 "Activity graphs" = "Activity graphs";
+
+/* macos/Sources/NexalMac/OverflowSettings.swift:301 */
+"Add your RunPod endpoint and API key in Settings › AI Offload first." = "Add your RunPod endpoint and API key in Settings › AI Offload first.";
 
 /* macos/Sources/NexalMac/SharingServicesSettingsView.swift:77 */
 "After turning one on, check “Allow access for” in System Settings › General › Sharing › (i) so your user account is allowed. For Screen Sharing from iPhone, turn on “VNC viewers may control screen with password” there too." = "After turning one on, check “Allow access for” in System Settings › General › Sharing › (i) so your user account is allowed. For Screen Sharing from iPhone, turn on “VNC viewers may control screen with password” there too.";
@@ -76,7 +97,7 @@
 /* macos/Sources/NexalMac/FullDiskAccessHelpView.swift:20 */
 "Allow Full Disk Access" = "Allow Full Disk Access";
 
-/* macos/Sources/NexalMac/ConnectorSettingsView.swift:149 */
+/* macos/Sources/NexalMac/ConnectorSettingsView.swift:155 */
 "Allow neXal@home in macOS Login Items to finish enabling startup." = "Allow neXal@home in macOS Login Items to finish enabling startup.";
 
 /* macos/Sources/NexalMac/ThrowawayHosting.swift:755 */
@@ -103,7 +124,7 @@
 /* macos/Sources/NexalMac/NetworkPanel.swift:1318 */
 "Asks for your Mac password once. Required for this Mac to join your network." = "Asks for your Mac password once. Required for this Mac to join your network.";
 
-/* macos/Sources/NexalMac/ConnectorSettingsView.swift:146 */
+/* macos/Sources/NexalMac/ConnectorSettingsView.swift:152 */
 "Automatically start the connector when you sign in to your Mac." = "Automatically start the connector when you sign in to your Mac.";
 
 /* macos/Sources/NexalMac/NetworkPanel.swift:732 */
@@ -130,14 +151,17 @@
 /* macos/Sources/NexalMac/ThrowawayHosting.swift:1356 */
 "Can reach" = "Can reach";
 
-/* macos/Sources/NexalMac/ConnectorSettingsView.swift:288 */
+/* macos/Sources/NexalMac/ConnectorSettingsView.swift:294 */
 "Cancel" = "Cancel";
 
-/* macos/Sources/NexalMac/InferenceSection.swift:319 */
+/* macos/Sources/NexalMac/InferenceSection.swift:324 */
 "Cancel download" = "Cancel download";
 
 /* macos/Sources/NexalMac/DiagnosticsSettingsView.swift:204 */
 "Category" = "Category";
+
+/* macos/Sources/NexalMac/OverflowSettings.swift:475 */
+"Check" = "Check";
 
 /* macos/Sources/NexalMac/AppUpdate.swift:359 */
 "Check Now" = "Check Now";
@@ -157,7 +181,7 @@
 /* macos/Sources/NexalMac/ModelReview.swift:170 */
 "Check latest" = "Check latest";
 
-/* macos/Sources/NexalMac/InferenceSection.swift:220 */
+/* macos/Sources/NexalMac/InferenceSection.swift:225 */
 "Check readiness (advanced)" = "Check readiness (advanced)";
 
 /* macos/Sources/NexalMac/TimeMachineCredentialWindow.swift:60 */
@@ -169,7 +193,7 @@
 /* macos/Sources/NexalMac/ThrowawayHosting.swift:793 */
 "Checking the dev-container runtime…" = "Checking the dev-container runtime…";
 
-/* macos/Sources/NexalMac/InferenceSection.swift:425 */
+/* macos/Sources/NexalMac/InferenceSection.swift:430 */
 "Checking…" = "Checking…";
 
 /* macos/Sources/NexalMac/AppUpdate.swift:356 */
@@ -184,6 +208,9 @@
 /* macos/Sources/NexalMac/DiagnosticsSettingsView.swift:237 */
 "Close" = "Close";
 
+/* macos/Sources/NexalMac/OverflowSettings.swift:438 */
+"Cloud API fallback (optional, used if the GPU is too slow)" = "Cloud API fallback (optional, used if the GPU is too slow)";
+
 /* macos/Sources/NexalMac/NetworkPanel.swift:984 */
 "Connect" = "Connect";
 
@@ -193,7 +220,7 @@
 /* macos/Sources/NexalMac/ConnectorSettingsView.swift:83 */
 "Connect this Mac to neXal to configure security features." = "Connect this Mac to neXal to configure security features.";
 
-/* macos/Sources/NexalMac/ConnectorSettingsView.swift:258 */
+/* macos/Sources/NexalMac/ConnectorSettingsView.swift:264 */
 "Connect this Mac to neXal to manage your membership." = "Connect this Mac to neXal to manage your membership.";
 
 /* macos/Sources/NexalMac/L10n.swift:4 */
@@ -214,7 +241,7 @@
 /* macos/Sources/NexalMac/NetworkPanel.swift:77 */
 "Connector menu" = "Connector menu";
 
-/* macos/Sources/NexalMac/InferenceSection.swift:460 */
+/* macos/Sources/NexalMac/InferenceSection.swift:465 */
 "Copy" = "Copy";
 
 /* macos/Sources/NexalMac/TimeMachineCredentialWindow.swift:129 */
@@ -244,8 +271,14 @@
 /* macos/Sources/NexalMac/AppUpdate.swift:248 */
 "Couldn't open the downloaded disk image." = "Couldn't open the downloaded disk image.";
 
+/* macos/Sources/NexalMac/OverflowSettings.swift:527 */
+"Create a GPU endpoint in your RunPod account?" = "Create a GPU endpoint in your RunPod account?";
+
 /* macos/Sources/NexalMac/ThrowawayHosting.swift:894 */
 "Create a virtual machine or development container" = "Create a virtual machine or development container";
+
+/* macos/Sources/NexalMac/OverflowSettings.swift:528 */
+"Create endpoint" = "Create endpoint";
 
 /* macos/Sources/NexalMac/ThrowawayHosting.swift:1317 */
 "Create on" = "Create on";
@@ -274,7 +307,7 @@
 /* macos/Sources/NexalMac/DiagnosticsSettingsView.swift:19 */
 "Diagnostic mode" = "Diagnostic mode";
 
-/* macos/Sources/NexalMac/ConnectorSettingsView.swift:200 */
+/* macos/Sources/NexalMac/ConnectorSettingsView.swift:206 */
 "Diagnostics" = "Diagnostics";
 
 /* macos/Sources/NexalMac/NetworkPanel.swift:436 */
@@ -283,7 +316,7 @@
 /* macos/Sources/NexalMac/InferenceQuickStart.swift:232 */
 "Dismiss" = "Dismiss";
 
-/* macos/Sources/NexalMac/ConnectorSettingsView.swift:176 */
+/* macos/Sources/NexalMac/ConnectorSettingsView.swift:182 */
 "Distributed network tasks" = "Distributed network tasks";
 
 /* macos/Sources/NexalMac/FullDiskAccessHelpView.swift:28 */
@@ -295,10 +328,10 @@
 /* macos/Sources/NexalMac/SVGPanelHero.swift:144 */
 "Double-tap to %@" = "Double-tap to %@";
 
-/* macos/Sources/NexalMac/InferenceSection.swift:491 */
+/* macos/Sources/NexalMac/InferenceSection.swift:496 */
 "Download and install" = "Download and install";
 
-/* macos/Sources/NexalMac/InferenceSection.swift:350 */
+/* macos/Sources/NexalMac/InferenceSection.swift:355 */
 "Download cancelled. Nothing was installed; a partial download is kept so it can resume, and can be removed below." = "Download cancelled. Nothing was installed; a partial download is kept so it can resume, and can be removed below.";
 
 /* macos/Sources/NexalMac/AppUpdate.swift:324 */
@@ -310,13 +343,16 @@
 /* macos/Sources/NexalMac/FullDiskAccessHelpView.swift:16 */
 "Drag neXal@home into Full Disk Access" = "Drag neXal@home into Full Disk Access";
 
+/* macos/Sources/NexalMac/OverflowSettings.swift:471 */
+"Endpoint %@. It scales to zero, so it costs nothing while idle; you pay RunPod per second while a GPU works" = "Endpoint %@. It scales to zero, so it costs nothing while idle; you pay RunPod per second while a GPU works";
+
 /* macos/Sources/NexalMac/GuestAccess.swift:44 */
 "Enter the invitation code you received. Access lasts one hour from redemption. Pairing codes for your own computers are entered in neXal@home on your iPhone instead." = "Enter the invitation code you received. Access lasts one hour from redemption. Pairing codes for your own computers are entered in neXal@home on your iPhone instead.";
 
 /* macos/Sources/NexalMac/DiagnosticsSettingsView.swift:33 */
 "Export diagnostics…" = "Export diagnostics…";
 
-/* macos/Sources/NexalMac/RemoteInferenceSection.swift:325 */
+/* macos/Sources/NexalMac/RemoteInferenceSection.swift:331 */
 "Failed" = "Failed";
 
 /* macos/Sources/NexalMac/MeshStatusView.swift:59 */
@@ -325,10 +361,10 @@
 /* macos/Sources/NexalMac/ThrowawayHosting.swift:1102 */
 "Files (SFTP)" = "Files (SFTP)";
 
-/* macos/Sources/NexalMac/InferenceSection.swift:342 */
+/* macos/Sources/NexalMac/InferenceSection.swift:347 */
 "Fix: " = "Fix: ";
 
-/* macos/Sources/NexalMac/ConnectorSettingsView.swift:169 */
+/* macos/Sources/NexalMac/ConnectorSettingsView.swift:175 */
 "Flash the menu-bar icon when attention is needed" = "Flash the menu-bar icon when attention is needed";
 
 /* macos/Sources/NexalMac/DiagnosticsSettingsView.swift:210 */
@@ -337,13 +373,16 @@
 /* macos/Sources/NexalMac/NexalMacApp.swift:489 */
 "Fri 9:41" = "Fri 9:41";
 
+/* macos/Sources/NexalMac/OverflowSettings.swift:469 */
+"GPU endpoint ready: %@" = "GPU endpoint ready: %@";
+
 /* macos/Sources/NexalMac/ConnectorSettingsView.swift:69 */
 "General" = "General";
 
 /* macos/Sources/NexalMac/NexalMacApp.swift:468 */
 "Got it" = "Got it";
 
-/* macos/Sources/NexalMac/ConnectorSettingsView.swift:190 */
+/* macos/Sources/NexalMac/ConnectorSettingsView.swift:196 */
 "Graph time range" = "Graph time range";
 
 /* macos/Sources/NexalMac/ModelReview.swift:185 */
@@ -370,16 +409,16 @@
 /* macos/Sources/NexalMac/ThrowawayHosting.swift:781 */
 "Hosts use at most half of this Mac's processor and memory in total, always leave room on the disk, and are not started while this Mac is on battery. Each host's disk is erased when it is removed." = "Hosts use at most half of this Mac's processor and memory in total, always leave room on the disk, and are not started while this Mac is on battery. Each host's disk is erased when it is removed.";
 
-/* macos/Sources/NexalMac/ConnectorSettingsView.swift:194 */
+/* macos/Sources/NexalMac/ConnectorSettingsView.swift:200 */
 "How much history the connector panel's activity graphs show. Remembered across launches." = "How much history the connector panel's activity graphs show. Remembered across launches.";
 
-/* macos/Sources/NexalMac/InferenceSection.swift:562 */
+/* macos/Sources/NexalMac/InferenceSection.swift:567 */
 "How to use it" = "How to use it";
 
 /* macos/Sources/NexalMac/ModelReview.swift:189 */
 "I read it – approve this commit" = "I read it – approve this commit";
 
-/* macos/Sources/NexalMac/InferenceSection.swift:362 */
+/* macos/Sources/NexalMac/InferenceSection.swift:367 */
 "INSTALLED MODELS" = "INSTALLED MODELS";
 
 /* macos/Sources/NexalMac/FullDiskAccessHelpView.swift:21 */
@@ -394,7 +433,7 @@
 /* macos/Sources/NexalMac/NetworkPanel.swift:113 */
 "In neXal@home on your iPhone, choose “Pair a computer” and scan this code." = "In neXal@home on your iPhone, choose “Pair a computer” and scan this code.";
 
-/* macos/Sources/NexalMac/InferenceSection.swift:483 */
+/* macos/Sources/NexalMac/InferenceSection.swift:488 */
 "Install %@?" = "Install %@?";
 
 /* macos/Sources/NexalMac/AppUpdate.swift:200 */
@@ -403,7 +442,7 @@
 /* macos/Sources/NexalMac/NetworkPanel.swift:1313 */
 "Install secure networking service" = "Install secure networking service";
 
-/* macos/Sources/NexalMac/InferenceSection.swift:486 */
+/* macos/Sources/NexalMac/InferenceSection.swift:491 */
 "Installing does not run the model. After the download this app tells you exactly what state it is in." = "Installing does not run the model. After the download this app tells you exactly what state it is in.";
 
 /* macos/Sources/NexalMac/AppUpdate.swift:328 */
@@ -439,14 +478,17 @@
 /* macos/Sources/NexalMac/ModelReview.swift:175 */
 "Latest %@ · %@" = "Latest %@ · %@";
 
-/* macos/Sources/NexalMac/ConnectorSettingsView.swift:302 */
+/* macos/Sources/NexalMac/ConnectorSettingsView.swift:308 */
 "Leave neXal network" = "Leave neXal network";
 
-/* macos/Sources/NexalMac/ConnectorSettingsView.swift:290 */
+/* macos/Sources/NexalMac/ConnectorSettingsView.swift:296 */
 "Leave network" = "Leave network";
 
-/* macos/Sources/NexalMac/ConnectorSettingsView.swift:298 */
+/* macos/Sources/NexalMac/ConnectorSettingsView.swift:304 */
 "Leaving the neXal network removes this Mac from your personal mesh, revokes all keys, and disconnects all shared services. This cannot be undone." = "Leaving the neXal network removes this Mac from your personal mesh, revokes all keys, and disconnects all shared services. This cannot be undone.";
+
+/* macos/Sources/NexalMac/OverflowSettings.swift:443 */
+"Limits" = "Limits";
 
 /* macos/Sources/NexalMac/DiagnosticsSettingsView.swift:196 */
 "Log" = "Log";
@@ -454,10 +496,10 @@
 /* macos/Sources/NexalMac/SandboxInfo.swift:245 */
 "Logs · %@" = "Logs · %@";
 
-/* macos/Sources/NexalMac/RemoteInferenceSection.swift:286 */
+/* macos/Sources/NexalMac/RemoteInferenceSection.swift:292 */
 "Mac" = "Mac";
 
-/* macos/Sources/NexalMac/ConnectorSettingsView.swift:253 */
+/* macos/Sources/NexalMac/ConnectorSettingsView.swift:259 */
 "Manage membership" = "Manage membership";
 
 /* macos/Sources/NexalMac/NetworkPanel.swift:289 */
@@ -478,8 +520,11 @@
 /* macos/Sources/NexalMac/NetworkPanel.swift:488 */
 "Min %@" = "Min %@";
 
-/* macos/Sources/NexalMac/RemoteInferenceSection.swift:289 */
+/* macos/Sources/NexalMac/OverflowSettings.swift:294 */
 "Model" = "Model";
+
+/* macos/Sources/NexalMac/OverflowSettings.swift:503 */
+"Most GPUs at once (cost cap)" = "Most GPUs at once (cost cap)";
 
 /* macos/Sources/NexalMac/ThrowawayHosting.swift:773 */
 "Most hosts at once: %@" = "Most hosts at once: %@";
@@ -520,10 +565,10 @@
 /* macos/Sources/NexalMac/InferenceQuickStart.swift:239 */
 "No model has been reviewed for this version of neXal yet. Update neXal to get the next set." = "No model has been reviewed for this version of neXal yet. Update neXal to get the next set.";
 
-/* macos/Sources/NexalMac/InferenceSection.swift:370 */
+/* macos/Sources/NexalMac/InferenceSection.swift:375 */
 "No models installed." = "No models installed.";
 
-/* macos/Sources/NexalMac/RemoteInferenceSection.swift:283 */
+/* macos/Sources/NexalMac/RemoteInferenceSection.swift:289 */
 "No other Macs found on your network yet." = "No other Macs found on your network yet.";
 
 /* macos/Sources/NexalMac/NetworkPanel.swift:165 */
@@ -531,6 +576,9 @@
 
 /* macos/Sources/NexalMac/AppUpdate.swift:179 */
 "No releases are published yet." = "No releases are published yet.";
+
+/* macos/Sources/NexalMac/InferenceThroughput.swift:200 */
+"No requests yet. Answers returned by this Mac's model, and by the GPU when you offload, appear here." = "No requests yet. Answers returned by this Mac's model, and by the GPU when you offload, appear here.";
 
 /* macos/Sources/NexalMac/InferenceQuickStart.swift:223 */
 "No sign-in: anyone who can reach an address above can use the model." = "No sign-in: anyone who can reach an address above can use the model.";
@@ -544,8 +592,17 @@
 /* macos/Sources/NexalMac/ThrowawayHosting.swift:949 */
 "Nothing running" = "Nothing running";
 
-/* macos/Sources/NexalMac/ConnectorSettingsView.swift:182 */
+/* macos/Sources/NexalMac/OverflowSettings.swift:290 */
+"OFFLOAD TO A GPU" = "OFFLOAD TO A GPU";
+
+/* macos/Sources/NexalMac/OverflowSettings.swift:304 */
+"Offload" = "Offload";
+
+/* macos/Sources/NexalMac/ConnectorSettingsView.swift:188 */
 "On (default): tasks from your network, including capability tests, also run while you work. Off: they run only after this Mac has been idle for a while. Memory, disk, battery and temperature limits always apply, so your own apps keep priority." = "On (default): tasks from your network, including capability tests, also run while you work. Off: they run only after this Mac has been idle for a while. Memory, disk, battery and temperature limits always apply, so your own apps keep priority.";
+
+/* macos/Sources/NexalMac/OverflowSettings.swift:466 */
+"One-click GPU setup (RunPod)" = "One-click GPU setup (RunPod)";
 
 /* macos/Sources/NexalMac/NetworkPanel.swift:940 */
 "Open" = "Open";
@@ -562,7 +619,7 @@
 /* macos/Sources/NexalMac/NetworkSetupCheck.swift:129 */
 "Open Little Snitch" = "Open Little Snitch";
 
-/* macos/Sources/NexalMac/ConnectorSettingsView.swift:151 */
+/* macos/Sources/NexalMac/ConnectorSettingsView.swift:157 */
 "Open Login Items Settings" = "Open Login Items Settings";
 
 /* macos/Sources/NexalMac/NexalMacApp.swift:460 */
@@ -595,10 +652,13 @@
 /* macos/Sources/NexalMac/HoneypotSettingsView.swift:71 */
 "Opens fake services on this Mac. Nothing legitimate should ever connect, so any connection from another computer is reported as an alert. It never runs commands or accepts logins." = "Opens fake services on this Mac. Nothing legitimate should ever connect, so any connection from another computer is reported as an alert. It never runs commands or accepts logins.";
 
-/* macos/Sources/NexalMac/RemoteInferenceSection.swift:257 */
+/* macos/Sources/NexalMac/RemoteInferenceSection.swift:263 */
 "POOL YOUR MACS" = "POOL YOUR MACS";
 
-/* macos/Sources/NexalMac/ConnectorSettingsView.swift:244 */
+/* macos/Sources/NexalMac/InferenceThroughput.swift:290 */
+"PROMPT SIZE AND THE OFFLOAD LIMIT" = "PROMPT SIZE AND THE OFFLOAD LIMIT";
+
+/* macos/Sources/NexalMac/ConnectorSettingsView.swift:250 */
 "Paid membership unlocks priority relay infrastructure, expanded VM hosting quotas, advanced analytics, and dedicated network support." = "Paid membership unlocks priority relay infrastructure, expanded VM hosting quotas, advanced analytics, and dedicated network support.";
 
 /* macos/Sources/NexalMac/NetworkPanel.swift:122 */
@@ -607,16 +667,28 @@
 /* macos/Sources/NexalMac/NetworkPanel.swift:115 */
 "Paired computers can process your de-identified work if available." = "Paired computers can process your de-identified work if available.";
 
+/* macos/Sources/NexalMac/OverflowSettings.swift:550 */
+"Paste your API key" = "Paste your API key";
+
+/* macos/Sources/NexalMac/OverflowSettings.swift:492 */
+"Paste your Hugging Face token" = "Paste your Hugging Face token";
+
+/* macos/Sources/NexalMac/OverflowSettings.swift:486 */
+"Paste your RunPod API key" = "Paste your RunPod API key";
+
+/* macos/Sources/NexalMac/OverflowSettings.swift:481 */
+"Paste your RunPod API key and click once. neXal creates a serverless GPU endpoint in your RunPod account and fills in the settings below." = "Paste your RunPod API key and click once. neXal creates a serverless GPU endpoint in your RunPod account and fills in the settings below.";
+
 /* macos/Sources/NexalMac/ThrowawayHosting.swift:897 */
 "Paused while this Mac sleeps" = "Paused while this Mac sleeps";
 
-/* macos/Sources/NexalMac/ConnectorSettingsView.swift:220 */
+/* macos/Sources/NexalMac/ConnectorSettingsView.swift:226 */
 "Personal Network Membership" = "Personal Network Membership";
 
-/* macos/Sources/NexalMac/ConnectorSettingsView.swift:168 */
+/* macos/Sources/NexalMac/ConnectorSettingsView.swift:174 */
 "Play a sound after successful pairing" = "Play a sound after successful pairing";
 
-/* macos/Sources/NexalMac/RemoteInferenceSection.swift:264 */
+/* macos/Sources/NexalMac/RemoteInferenceSection.swift:270 */
 "Pool %lld Macs" = "Pool %lld Macs";
 
 /* macos/Sources/NexalMac/NetworkPanel.swift:958 */
@@ -628,7 +700,7 @@
 /* macos/Sources/NexalMac/CoordinatorChoice.swift:18 */
 "Production" = "Production";
 
-/* macos/Sources/NexalMac/RemoteInferenceSection.swift:336 */
+/* macos/Sources/NexalMac/RemoteInferenceSection.swift:342 */
 "Progress" = "Progress";
 
 /* macos/Sources/NexalMac/NetworkPanel.swift:828 */
@@ -649,7 +721,7 @@
 /* macos/Sources/NexalMac/ModelReview.swift:145 */
 "REVIEW MODELS FOR THE NEXT RELEASE" = "REVIEW MODELS FOR THE NEXT RELEASE";
 
-/* macos/Sources/NexalMac/RemoteInferenceSection.swift:279 */
+/* macos/Sources/NexalMac/RemoteInferenceSection.swift:285 */
 "RUN A MODEL ON ANOTHER MAC" = "RUN A MODEL ON ANOTHER MAC";
 
 /* macos/Sources/NexalMac/InferenceQuickStart.swift:207 */
@@ -664,7 +736,7 @@
 /* macos/Sources/NexalMac/ThrowawayHosting.swift:964 */
 "Recent failures" = "Recent failures";
 
-/* macos/Sources/NexalMac/InferenceSection.swift:607 */
+/* macos/Sources/NexalMac/InferenceSection.swift:612 */
 "Recommended" = "Recommended";
 
 /* macos/Sources/NexalMac/VMPreviewView.swift:152 */
@@ -694,16 +766,25 @@
 /* macos/Sources/NexalMac/ConnectorSettingsView.swift:114 */
 "Remote Login (SSH), Screen Sharing and File Sharing turned on here are opened automatically to your other computers and your iPhone on the private network. On the same Wi-Fi, your iPhone connects to this Mac's local address first." = "Remote Login (SSH), Screen Sharing and File Sharing turned on here are opened automatically to your other computers and your iPhone on the private network. On the same Wi-Fi, your iPhone connects to this Mac's local address first.";
 
-/* macos/Sources/NexalMac/InferenceSection.swift:263 */
+/* macos/Sources/NexalMac/InferenceSection.swift:268 */
 "Remove" = "Remove";
 
-/* macos/Sources/NexalMac/InferenceSection.swift:258 */
+/* macos/Sources/NexalMac/InferenceSection.swift:263 */
 "Remove %@?" = "Remove %@?";
+
+/* macos/Sources/NexalMac/OverflowSettings.swift:476 */
+"Remove endpoint" = "Remove endpoint";
+
+/* macos/Sources/NexalMac/OverflowSettings.swift:553 */
+"Remove key" = "Remove key";
+
+/* macos/Sources/NexalMac/OverflowSettings.swift:520 */
+"Remove the GPU endpoint?" = "Remove the GPU endpoint?";
 
 /* macos/Sources/NexalMac/ThrowawayHosting.swift:969 */
 "Remove these failures from the list" = "Remove these failures from the list";
 
-/* macos/Sources/NexalMac/InferenceSection.swift:393 */
+/* macos/Sources/NexalMac/InferenceSection.swift:398 */
 "Remove…" = "Remove…";
 
 /* macos/Sources/NexalMac/PeerNames.swift:103 */
@@ -721,20 +802,26 @@
 /* macos/Sources/NexalMac/ModelReview.swift:163 */
 "Reviewed at %@" = "Reviewed at %@";
 
-/* macos/Sources/NexalMac/RemoteInferenceSection.swift:280 */
+/* macos/Sources/NexalMac/RemoteInferenceSection.swift:286 */
 "Run a model on one of your other Macs and use it from here over the neXal network. That Mac downloads the model and keeps it private to your network." = "Run a model on one of your other Macs and use it from here over the neXal network. That Mac downloads the model and keeps it private to your network.";
 
-/* macos/Sources/NexalMac/RemoteInferenceSection.swift:292 */
+/* macos/Sources/NexalMac/RemoteInferenceSection.swift:298 */
 "Run there" = "Run there";
 
 /* macos/Sources/NexalMac/L10n.swift:71 */
 "Same as macOS" = "Same as macOS";
+
+/* macos/Sources/NexalMac/OverflowSettings.swift:321 */
+"Save" = "Save";
 
 /* macos/Sources/NexalMac/MacNetworkTopologyView.swift:44 */
 "Save map as SVG" = "Save map as SVG";
 
 /* macos/Sources/NexalMac/MacNetworkTopologyView.swift:44 */
 "Save the map as an SVG file" = "Save the map as an SVG file";
+
+/* macos/Sources/NexalMac/InferenceThroughput.swift:274 */
+"Saved Mac" = "Saved Mac";
 
 /* macos/Sources/NexalMac/NetworkPanel.swift:112 */
 "Scan to connect this Mac" = "Scan to connect this Mac";
@@ -754,20 +841,32 @@
 /* macos/Sources/NexalMac/ConnectorSettingsView.swift:91 */
 "Security" = "Security";
 
+/* macos/Sources/NexalMac/OverflowSettings.swift:291 */
+"Send requests a model cannot handle to a bigger model on a serverless GPU (RunPod). Off by default." = "Send requests a model cannot handle to a bigger model on a serverless GPU (RunPod). Off by default.";
+
 /* macos/Sources/NexalMac/CoordinatorChoice.swift:16 */
 "Server" = "Server";
 
 /* macos/Sources/NexalMac/NetworkPanel.swift:1298 */
 "Server: %@" = "Server: %@";
 
-/* macos/Sources/NexalMac/RemoteInferenceSection.swift:324 */
+/* macos/Sources/NexalMac/OverflowSettings.swift:432 */
+"Serverless GPU (RunPod), manual" = "Serverless GPU (RunPod), manual";
+
+/* macos/Sources/NexalMac/RemoteInferenceSection.swift:330 */
 "Serving" = "Serving";
 
 /* macos/Sources/NexalMac/NetworkPanel.swift:952 */
 "Set up" = "Set up";
 
+/* macos/Sources/NexalMac/OverflowSettings.swift:508 */
+"Set up GPU endpoint" = "Set up GPU endpoint";
+
 /* macos/Sources/NexalMac/NetworkPanel.swift:1111 */
 "Set up Time Machine" = "Set up Time Machine";
+
+/* macos/Sources/NexalMac/OverflowSettings.swift:515 */
+"Setting this up turns offloading on for the peers on your neXal network; prompts from them can leave your network for your RunPod endpoint. Change who, or turn it off, under Overflow. The first request after the GPU has been idle waits while the model loads." = "Setting this up turns offloading on for the peers on your neXal network; prompts from them can leave your network for your RunPod endpoint. Change who, or turn it off, under Overflow. The first request after the GPU has been idle waits while the model loads.";
 
 /* macos/Sources/NexalMac/ThrowawayHosting.swift:818 */
 "Setting up the home-network bridge…" = "Setting up the home-network bridge…";
@@ -781,6 +880,9 @@
 /* macos/Sources/NexalMac/ConnectorSettingsView.swift:111 */
 "Sharing on this Mac" = "Sharing on this Mac";
 
+/* macos/Sources/NexalMac/InferenceThroughput.swift:265 */
+"Show" = "Show";
+
 /* macos/Sources/NexalMac/FullDiskAccessHelpView.swift:26 */
 "Show in Finder" = "Show in Finder";
 
@@ -790,10 +892,10 @@
 /* macos/Sources/NexalMac/ModelReview.swift:149 */
 "Show reviewed-pins.json" = "Show reviewed-pins.json";
 
-/* macos/Sources/NexalMac/ConnectorSettingsView.swift:157 */
+/* macos/Sources/NexalMac/ConnectorSettingsView.swift:163 */
 "Show splash screen on launch" = "Show splash screen on launch";
 
-/* macos/Sources/NexalMac/ConnectorSettingsView.swift:158 */
+/* macos/Sources/NexalMac/ConnectorSettingsView.swift:164 */
 "Show the neXal logo for two seconds before continuing in the menu bar. Applies next launch." = "Show the neXal logo for two seconds before continuing in the menu bar. Applies next launch.";
 
 /* macos/Sources/NexalMac/NetworkPanel.swift:1093 */
@@ -802,7 +904,7 @@
 /* macos/Sources/NexalMac/NetworkPanel.swift:974 */
 "Signs in as %@ with neXal's one-time credentials." = "Signs in as %@ with neXal's one-time credentials.";
 
-/* macos/Sources/NexalMac/ThrowawayHosting.swift:1345 */
+/* macos/Sources/NexalMac/OverflowSettings.swift:496 */
 "Size" = "Size";
 
 /* macos/Sources/NexalMac/AppUpdate.swift:320 */
@@ -817,22 +919,25 @@
 /* macos/Sources/NexalMac/AppUpdate.swift:352 */
 "Software update" = "Software update";
 
-/* macos/Sources/NexalMac/ConnectorSettingsView.swift:166 */
+/* macos/Sources/NexalMac/ConnectorSettingsView.swift:172 */
 "Sound & menu bar" = "Sound & menu bar";
 
-/* macos/Sources/NexalMac/RemoteInferenceSection.swift:258 */
+/* macos/Sources/NexalMac/RemoteInferenceSection.swift:264 */
 "Spread one model over %lld online Macs (%@; %@ memory together). Worth it for a model too big for one Mac; each word is slower than on a single Mac." = "Spread one model over %lld online Macs (%@; %@ memory together). Worth it for a model too big for one Mac; each word is slower than on a single Mac.";
 
 /* macos/Sources/NexalMac/ThrowawayHosting.swift:1005 */
 "Start" = "Start";
 
-/* macos/Sources/NexalMac/ConnectorSettingsView.swift:142 */
+/* macos/Sources/NexalMac/ConnectorSettingsView.swift:148 */
 "Start neXal@home at login" = "Start neXal@home at login";
 
 /* macos/Sources/NexalMac/ConnectorSettingsView.swift:99 */
 "Start new ones from the neXal panel › Virtual Machines & Development Containers › New…" = "Start new ones from the neXal panel › Virtual Machines & Development Containers › New…";
 
-/* macos/Sources/NexalMac/ConnectorSettingsView.swift:140 */
+/* macos/Sources/NexalMac/InferenceThroughput.swift:208 */
+"Start the connector to see throughput. If another Mac serves the model, choose it above." = "Start the connector to see throughput. If another Mac serves the model, choose it above.";
+
+/* macos/Sources/NexalMac/ConnectorSettingsView.swift:146 */
 "Startup" = "Startup";
 
 /* macos/Sources/NexalMac/NetworkPanel.swift:1095 */
@@ -850,11 +955,14 @@
 /* macos/Sources/NexalMac/CanarySettingsView.swift:47 */
 "Sub-watermarks out there: %@" = "Sub-watermarks out there: %@";
 
-/* macos/Sources/NexalMac/ConnectorSettingsView.swift:127 */
+/* macos/Sources/NexalMac/ConnectorSettingsView.swift:133 */
 "Subscription" = "Subscription";
 
 /* macos/Sources/NexalMac/NetworkPanel.swift:773 */
 "System details are not available yet. They appear once that computer runs the latest neXal@home." = "System details are not available yet. They appear once that computer runs the latest neXal@home.";
+
+/* macos/Sources/NexalMac/InferenceThroughput.swift:183 */
+"THROUGHPUT" = "THROUGHPUT";
 
 /* macos/Sources/NexalMac/L10n.swift:80 */
 "Takes effect the next time neXal@home opens." = "Takes effect the next time neXal@home opens.";
@@ -880,6 +988,9 @@
 /* macos/Sources/NexalMac/InferenceQuickStart.swift:224 */
 "The first answer can take a minute while the model loads into memory." = "The first answer can take a minute while the model loads into memory.";
 
+/* macos/Sources/NexalMac/OverflowSettings.swift:295 */
+"The model on this Mac" = "The model on this Mac";
+
 /* macos/Sources/NexalMac/AppUpdate.swift:258 */
 "The new version failed its signature check, so it was not installed." = "The new version failed its signature check, so it was not installed.";
 
@@ -892,6 +1003,9 @@
 /* macos/Sources/NexalMac/AppUpdate.swift:179 */
 "The update server answered %lld." = "The update server answered %lld.";
 
+/* macos/Sources/NexalMac/InferenceThroughput.swift:266 */
+"This Mac" = "This Mac";
+
 /* macos/Sources/NexalMac/NetworkPanel.swift:146 */
 "This Mac needs to be paired again" = "This Mac needs to be paired again";
 
@@ -901,7 +1015,13 @@
 /* macos/Sources/NexalMac/NetworkPanel.swift:1326 */
 "This Mac's saved settings point to a neXal server this version does not use (%@). Remove config.json, then pair again." = "This Mac's saved settings point to a neXal server this version does not use (%@). Remove config.json, then pair again.";
 
-/* macos/Sources/NexalMac/RemoteInferenceSection.swift:261 */
+/* macos/Sources/NexalMac/OverflowSettings.swift:531 */
+"This creates a billable RunPod serverless endpoint. It runs no GPU until a request arrives and stops when idle, with at most %@ GPU(s) at once." = "This creates a billable RunPod serverless endpoint. It runs no GPU until a request arrives and stops when idle, with at most %@ GPU(s) at once.";
+
+/* macos/Sources/NexalMac/OverflowSettings.swift:524 */
+"This deletes the endpoint and its worker template from your RunPod account. Your API key stays saved." = "This deletes the endpoint and its worker template from your RunPod account. Your API key stays saved.";
+
+/* macos/Sources/NexalMac/RemoteInferenceSection.swift:267 */
 "This model fits on one Mac and runs faster there (about as fast as one Mac, with no network in between). A pool can also drop out, so use \"Run there\" unless you want to test pooling." = "This model fits on one Mac and runs faster there (about as fast as one Mac, with no network in between). A pool can also drop out, so use \"Run there\" unless you want to test pooling.";
 
 /* macos/Sources/NexalMac/AppUpdate.swift:237 */
@@ -958,7 +1078,7 @@
 /* macos/Sources/NexalMac/SharingServicesSettingsView.swift:118 */
 "Use if viewers get “Screen Sharing is not permitted”, or the switch in System Settings disagrees with this row. Stops Screen Sharing and clears the state an earlier command-line start left behind; then turn it on in System Settings." = "Use if viewers get “Screen Sharing is not permitted”, or the switch in System Settings disagrees with this row. Stops Screen Sharing and clears the state an earlier command-line start left behind; then turn it on in System Settings.";
 
-/* macos/Sources/NexalMac/InferenceSection.swift:391 */
+/* macos/Sources/NexalMac/InferenceSection.swift:396 */
 "Verify" = "Verify";
 
 /* macos/Sources/NexalMac/AppUpdate.swift:326 */
@@ -1000,7 +1120,7 @@
 /* macos/Sources/NexalMac/NetworkPanel.swift:1023 */
 "Wake up" = "Wake up";
 
-/* macos/Sources/NexalMac/InferenceSection.swift:531 */
+/* macos/Sources/NexalMac/InferenceSection.swift:536 */
 "What this check could not see" = "What this check could not see";
 
 /* macos/Sources/NexalMac/PanelViews.swift:72 */
@@ -1012,7 +1132,7 @@
 /* macos/Sources/NexalMac/ThrowawayHosting.swift:776 */
 "Who can start one here" = "Who can start one here";
 
-/* macos/Sources/NexalMac/ConnectorSettingsView.swift:170 */
+/* macos/Sources/NexalMac/ConnectorSettingsView.swift:176 */
 "With flashing off, the icon still shows its alert color and exclamation mark." = "With flashing off, the icon still shows its alert color and exclamation mark.";
 
 /* macos/Sources/NexalMac/ThrowawayHosting.swift:832 */
@@ -1036,7 +1156,7 @@
 /* macos/Sources/NexalMac/ExitNodeCheckbox.swift:41 */
 "Your internet traffic goes through this exit node." = "Your internet traffic goes through this exit node.";
 
-/* macos/Sources/NexalMac/ConnectorSettingsView.swift:228 */
+/* macos/Sources/NexalMac/ConnectorSettingsView.swift:234 */
 "Your membership includes:" = "Your membership includes:";
 
 /* macos/Sources/NexalMac/SharingServicesSettingsView.swift:69 */
@@ -1063,7 +1183,7 @@
 /* macos/Sources/NexalMac/NexalSplashView.swift:31 */
 "neXal systems. Quantum-safe, NIST level 5 encryption." = "neXal systems. Quantum-safe, NIST level 5 encryption.";
 
-/* macos/Sources/NexalMac/ConnectorSettingsView.swift:218 */
+/* macos/Sources/NexalMac/ConnectorSettingsView.swift:224 */
 "neXal@home" = "neXal@home";
 
 /* macos/Sources/NexalMac/AppUpdate.swift:198 */
@@ -1074,6 +1194,9 @@
 
 /* macos/Sources/NexalMac/NexalMacApp.swift:450 */
 "neXal@home is still running" = "neXal@home is still running";
+
+/* macos/Sources/NexalMac/InferenceThroughput.swift:303 */
+"offloaded above %@ tokens" = "offloaded above %@ tokens";
 
 /* macos/Sources/NexalMac/NexalSplashView.swift:126 */
 "quantum-safe" = "quantum-safe";

@@ -31,6 +31,11 @@ func cancelConfigWithCoordinator(t *testing.T, coordinator string) string {
 		t.Fatal(err)
 	}
 	cfg.Coordinator = coordinator
+	// File-backed secrets, like every other CLI test here: these commands store
+	// the session poll credential, and on macOS config.NewSecrets would otherwise
+	// route that write to the login Keychain. With HOME pointed at a temp dir that
+	// holds no keychain, /usr/bin/security blocks on a prompt until Put's timeout.
+	cfg.DevSecrets = true
 	if err := config.Save(path, cfg); err != nil {
 		t.Fatal(err)
 	}

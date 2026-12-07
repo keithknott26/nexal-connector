@@ -19,8 +19,17 @@ func TestCreatePairV2UnreachableCoordinatorPrintsNothingAndKeepsFingerprint(t *t
 	}
 	t.Setenv("NEXAL_SECRETS_DIR", secretsDir)
 	path := savedUnenrolledConfig(t) // coordinator http://127.0.0.1:1 refuses connections
+	// See cancelConfigWithCoordinator: createPairV2 persists the peer identity, and
+	// a Keychain write cannot succeed with HOME pointed at a keychain-less temp dir.
+	cfg, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.DevSecrets = true
+	if err := config.Save(path, cfg); err != nil {
+		t.Fatal(err)
+	}
 
-	var err error
 	out := captureStdout(t, func() { err = createPairV2(context.Background(), path) })
 	if err == nil {
 		t.Fatal("createPairV2 succeeded against an unreachable coordinator")

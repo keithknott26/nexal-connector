@@ -160,6 +160,48 @@ func TestLatencyRiseBacksOffAndRecoversSlowly(t *testing.T) {
 	}
 }
 
+// The RTT baseline is evidence about one link and must expire like the samples
+// do. An all-time minimum would read every sample on a longer-path link as
+// saturation and hold the shaper at its floor for good.
+func TestStaleRTTBaselineExpiresAfterALinkChange(t *testing.T) {
+	clock := newFakeClock()
+	e, _ := NewEstimator(clock, nil)
+	for i := 0; i < 4; i++ {
+		if err := e.Observe(sample(1_000_000, 10*time.Millisecond)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Inside the window a 5x rise is still saturation.
+	clock.advance(sampleMaxAge - time.Minute)
+	if err := e.Observe(sample(1_000_000, 50*time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
+	if !e.Estimate().Saturated {
+		t.Fatal("a 5x RTT rise inside the baseline's lifetime was not read as saturation")
+	}
+	// Past it, the same steady RTT is the new link's own baseline.
+	clock.advance(2 * time.Minute)
+	for i := 0; i < 20; i++ {
+		if err := e.Observe(sample(1_000_000, 50*time.Millisecond)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := e.Estimate()
+	if got.Saturated {
+		t.Fatal("a steady RTT on a new link is still judged against an expired baseline")
+	}
+	if want := uint64(1_000_000 * HeadroomFraction); got.BytesPerSecond != want {
+		t.Fatalf("limit %d after the link calmed, want the unpenalised %d", got.BytesPerSecond, want)
+	}
+	// A genuine rise over the new baseline must still back off.
+	if err := e.Observe(sample(1_000_000, 200*time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
+	if !e.Estimate().Saturated {
+		t.Fatal("saturation went undetected against the refreshed baseline")
+	}
+}
+
 // Sustained saturation must still make progress: an unbounded decrease ends at
 // zero throughput, and the floor keeps a backup crawling rather than stopping.
 func TestSustainedSaturationStopsAtAFloor(t *testing.T) {

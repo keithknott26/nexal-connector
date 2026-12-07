@@ -101,7 +101,8 @@ const (
 	minSampleBytes = 64 << 10
 	// sampleMaxAge expires evidence. An owner who moved house, switched to a
 	// hotspot or changed plan is on a different link, and a month-old
-	// observation of the old one must not govern the new one forever.
+	// observation of the old one must not govern the new one forever. It bounds
+	// the minimum-RTT baseline too, which is what makes that minimum windowed.
 	sampleMaxAge = 24 * time.Hour
 )
 
@@ -186,8 +187,11 @@ type Estimator struct {
 	setup   float64       // bytes/s from the one setup measurement; 0 = never ran
 	penalty float64       // saturation multiplier, (minPenalty, 1]
 	minRTT  time.Duration
-	metered MeteredSource
-	clock   Clock
+	// minRTTAt is when the baseline was last set or matched, so it can expire like
+	// every other piece of evidence here (sampleMaxAge).
+	minRTTAt time.Time
+	metered  MeteredSource
+	clock    Clock
 	// saturated records the most recent latency verdict so the reason surfaced
 	// in the UI (§26) says why the ceiling moved, not just that it did.
 	saturated bool
@@ -242,13 +246,18 @@ func (e *Estimator) Observe(s Sample) error {
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	e.samples = append(e.samples, observation{sample: s, at: e.clock.Now()})
+	now := e.clock.Now()
+	e.samples = append(e.samples, observation{sample: s, at: now})
 	if len(e.samples) > sampleWindow {
 		e.samples = e.samples[len(e.samples)-sampleWindow:]
 	}
 	if s.RTT > 0 {
-		if e.minRTT == 0 || s.RTT < e.minRTT {
-			e.minRTT = s.RTT
+		// The baseline expires with the same age as the samples. Without this it is
+		// an all-time minimum: an owner who moves to a link with a longer path (a
+		// hotspot, a new ISP) would have every later sample read as saturation
+		// against the old link's RTT, pinning the penalty at its floor forever.
+		if e.minRTT == 0 || s.RTT <= e.minRTT || now.Sub(e.minRTTAt) >= sampleMaxAge {
+			e.minRTT, e.minRTTAt = s.RTT, now
 		}
 		// Latency verdict, per sample: compare against the windowed minimum,
 		// which is the closest thing available to an unqueued baseline.

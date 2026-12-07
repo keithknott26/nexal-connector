@@ -777,3 +777,39 @@ func TestSnapshotLastErrorDoesNotEchoTheTransportError(t *testing.T) {
 		t.Fatalf("FailedSyncs = %d, want 1", status.FailedSyncs)
 	}
 }
+
+func TestResyncKeepsBytesFromAnUnacceptedReport(t *testing.T) {
+	// A Sync whose report never reached the coordinator leaves those bytes in
+	// pendingBytes, outside both unreported and the coordinator's UsedBytes. A later
+	// Resync adopts the coordinator's figure, so it must add the pending batch back or
+	// the donor's charged bytes disappear from the window — the one direction §16 calls
+	// expensive, because under-counting volume is what produces an ISP bill.
+	budget, coordinator, _ := newBudget(t, window(250*gib, 0))
+	if err := budget.Sync(context.Background()); err != nil {
+		t.Fatalf("Sync: %v", err)
+	}
+	if err := budget.Charge(int64(10 * gib)); err != nil {
+		t.Fatalf("Charge: %v", err)
+	}
+	coordinator.mu.Lock()
+	coordinator.err = errors.New("offline")
+	coordinator.mu.Unlock()
+	if err := budget.Sync(context.Background()); err == nil {
+		t.Fatal("expected the report to fail")
+	}
+	if pending := budget.Snapshot().PendingBytes; pending != 10*gib {
+		t.Fatalf("pending %d, want %d: the failed batch must stay retryable", pending, 10*gib)
+	}
+	coordinator.mu.Lock()
+	coordinator.err = nil
+	coordinator.mu.Unlock()
+	if err := budget.Resync(context.Background()); err != nil {
+		t.Fatalf("Resync: %v", err)
+	}
+	if used := budget.Snapshot().UsedBytes; used != 10*gib {
+		t.Fatalf("used %d after a resync, want %d: the unaccepted batch was dropped from the window", used, 10*gib)
+	}
+	if got := budget.Allowance().RemainingBytes; got != 240*gib {
+		t.Fatalf("remaining %d, want %d", got, 240*gib)
+	}
+}

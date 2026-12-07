@@ -241,14 +241,17 @@ func (b *Budget) Sync(ctx context.Context) error {
 		// tightens to the offline floor once StaleAfter elapses.
 		return err
 	}
-	b.adoptLocked(window)
+	// Cleared BEFORE adopting: the coordinator accepted this batch, so the window just
+	// returned already counts it and adoptLocked must not add it a second time.
 	b.pendingID, b.pendingBytes = "", 0
+	b.adoptLocked(window)
 	b.lastErr, b.failures = nil, 0
 	return nil
 }
 
 // Resync adopts the coordinator's window WITHOUT reporting. Used when there is nothing to
-// report and no report has ever been sent — reading state must not need a write.
+// report and no report has ever been sent — reading state must not need a write. Bytes
+// from a report the coordinator never accepted stay counted; see adoptLocked.
 func (b *Budget) Resync(ctx context.Context) error {
 	window, err := b.coord.Window(ctx)
 	b.mu.Lock()
@@ -268,11 +271,19 @@ func (b *Budget) Resync(ctx context.Context) error {
 // after the reported batch. The coordinator's number is authoritative rather than merged
 // with a max(): it is the only value that reflects the rolling window ageing days out,
 // and refusing to let it fall would mean a donor's budget never came back.
+//
+// pendingBytes is added back as well, because a window can be adopted while a report is
+// still unaccepted: Sync clears the batch before adopting its own answer, so anything
+// still pending here is a batch the coordinator has NOT counted, and Resync would
+// otherwise erase those charged bytes from the enforced total. If the pending report was
+// in fact accepted and only its response was lost, this double-counts one batch until the
+// retry succeeds — the deliberate direction, since over-counting costs a donor a little
+// speed and under-counting costs them an ISP bill.
 func (b *Budget) adoptLocked(window Window) {
 	window.RetrievedAt = b.clock.Now()
 	b.window = window
 	b.synced = true
-	b.localUsed = window.UsedBytes + b.unreported
+	b.localUsed = window.UsedBytes + b.pendingBytes + b.unreported
 }
 
 // Allowance is the enforcement decision handed to the shaper and the UI.

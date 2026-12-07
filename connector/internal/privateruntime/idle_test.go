@@ -130,3 +130,46 @@ func TestRunLoopLogsIdleOnceThenRecovery(t *testing.T) {
 		t.Fatalf("log messages = %q, want one idle notice then one recovery", msgs)
 	}
 }
+
+// A dropped coordinator link is not a recovery: while disconnected nothing is
+// asked, so the loop must neither announce "available again" nor repeat the
+// idle notice when the link returns with the same answer.
+func TestRunLoopDoesNotReportRecoveryWhileDisconnected(t *testing.T) {
+	api := &unassignedAPI{}
+	var logs bytes.Buffer
+	root := t.TempDir()
+	if err := os.Chmod(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	// Connected for the first attempt, then down for ten passes of the loop, up
+	// for one more attempt, and down again. RunLoop asks twice per pass (before
+	// the attempt, then to choose the delay), so the link returns on an even
+	// call: that is the check that leads to an attempt.
+	var calls atomic.Int32
+	connected := func() bool {
+		switch n := api.opens.Load(); {
+		case n == 0:
+			return true
+		case n == 1:
+			return calls.Add(1) >= 20
+		default:
+			return false
+		}
+	}
+	m := Manager{API: api, HostID: "host_abc", Root: root, Connected: connected,
+		Poll: time.Millisecond, IdleRetry: time.Millisecond, Logger: slog.New(slog.NewTextHandler(&logs, nil))}
+	ctx, cancel := context.WithTimeout(context.Background(), 400*time.Millisecond)
+	defer cancel()
+	if err := m.RunLoop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := api.opens.Load(); n != 2 {
+		t.Fatalf("OpenRuntime called %d times, want 2 (before and after the disconnect)", n)
+	}
+	if strings.Contains(logs.String(), "available again") {
+		t.Fatalf("a disconnect was logged as a recovery:\n%s", logs.String())
+	}
+	if got := strings.Count(logs.String(), "no private runtime assigned"); got != 1 {
+		t.Fatalf("idle notice logged %d times, want once across the disconnect:\n%s", got, logs.String())
+	}
+}

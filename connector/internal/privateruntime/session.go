@@ -200,22 +200,26 @@ func (m Manager) RunLoop(ctx context.Context) error {
 	}
 	last := ""
 	for ctx.Err() == nil {
-		var err error
+		waiting := false
+		// Only an attempt says anything about the runtime. While disconnected
+		// nothing was asked, so the last reported state stands: clearing it here
+		// would log "available again" for a link drop, then repeat the original
+		// notice on reconnect.
 		if m.Connected() {
-			err = m.once(ctx)
-		}
-		waiting, reason := idle(err)
-		if reason != last && m.Logger != nil && ctx.Err() == nil {
-			switch {
-			case reason == "":
-				m.Logger.Info("private runtime available again")
-			case waiting:
-				m.Logger.Info("no private runtime assigned to this Mac; checking again later", "reason", reason, "retry", m.IdleRetry.String())
-			default:
-				m.Logger.Warn("private runtime unavailable", "reason", reason)
+			var reason string
+			waiting, reason = idle(m.once(ctx))
+			if reason != last && m.Logger != nil && ctx.Err() == nil {
+				switch {
+				case reason == "":
+					m.Logger.Info("private runtime available again")
+				case waiting:
+					m.Logger.Info("no private runtime assigned to this Mac; checking again later", "reason", reason, "retry", m.IdleRetry.String())
+				default:
+					m.Logger.Warn("private runtime unavailable", "reason", reason)
+				}
 			}
+			last = reason
 		}
-		last = reason
 		delay := m.Poll
 		// No tight download/exec loop when the coordinator is unconfigured or a
 		// runtime fails: each retry still begins a fresh authenticated session.

@@ -29,6 +29,17 @@ func TestCleanInfoStripsControlsAndBoundsLength(t *testing.T) {
 	}
 }
 
+func TestCleanInfoStripsC1Controls(t *testing.T) {
+	// U+009B is CSI: a terminal treats it like ESC [, so it must not survive.
+	out := cleanInfo(sysinfo.Info{Name: "mac\u009b31mbook\u0085", Model: "Mäc\u0080"})
+	if out.Name != "mac31mbook" {
+		t.Fatalf("C1 controls not stripped from name: %q", out.Name)
+	}
+	if out.Model != "Mäc" {
+		t.Fatalf("C1 control not stripped (or non-ASCII altered) in model: %q", out.Model)
+	}
+}
+
 func TestCleanInfoKeepsValidUTF8WhenBoundCutsARune(t *testing.T) {
 	// 3-byte runes after one ASCII byte, so the 120-byte bound lands mid-rune.
 	out := cleanInfo(sysinfo.Info{Name: "x" + strings.Repeat("€", maxInfoText)})

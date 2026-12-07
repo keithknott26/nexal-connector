@@ -49,6 +49,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"nexal/connector/internal/client"
 	"nexal/connector/internal/sysinfo"
@@ -567,12 +568,15 @@ func (c *Client) reportInfo(ctx context.Context, conn Conn, snapshotSeen <-chan 
 	}
 }
 
-// cleanInfo bounds every text field received from a peer.
+// cleanInfo bounds every text field received from a peer. It drops C0, DEL and
+// C1 control characters alike: a C1 rune such as U+009B (CSI) is as good as
+// ESC [ to a terminal reading the log, so stripping only C0 would leave a
+// peer able to inject escape sequences.
 func cleanInfo(info sysinfo.Info) sysinfo.Info {
 	for _, field := range []*string{&info.Name, &info.OS, &info.Model, &info.Chip, &info.Thermal, &info.TunnelAddress, &info.LANAddress,
 		&info.BatteryState, &info.PublicIP, &info.Location, &info.ReportedAt, &info.LastTimeMachineBackupAt, &info.CanaryStatus, &info.CanaryLastCheckedAt, &info.HoneypotStatus, &info.HoneypotLastTriggeredAt, &info.ExitNodeStatus} {
 		text := strings.Map(func(r rune) rune {
-			if r < 0x20 || r == 0x7f {
+			if unicode.IsControl(r) {
 				return -1
 			}
 			return r

@@ -273,7 +273,7 @@ func (u *udpExchanger) Exchange(ctx context.Context, server string, request []by
 type Client struct {
 	// Servers is the query list; empty means DefaultServers. At least two
 	// distinct servers are needed for any mapping classification other than
-	// unknown.
+	// unknown; a repeated entry is queried once (see Observe).
 	Servers []string
 	// NewExchanger is injectable so tests never touch the network; nil means
 	// NewUDPExchanger.
@@ -290,8 +290,8 @@ const DefaultPerServerTimeout = 2 * time.Second
 
 const maxServers = 8
 
-// Observe queries each configured server from ONE local socket and classifies
-// the mapping. It never returns an error for "no server answered": an
+// Observe queries each distinct configured server from ONE local socket and
+// classifies the mapping. It never returns an error for "no server answered": an
 // unreachable STUN path is a legitimate observation and is reported as
 // Reachable:false, because a diagnostic that errors out tells the owner less
 // than one that says "UDP 3478 appears blocked".
@@ -308,6 +308,28 @@ func (c *Client) Observe(ctx context.Context) (Result, error) {
 			return Result{}, ErrInvalid
 		}
 	}
+	// Query each distinct destination once. A repeat is dropped rather than
+	// asked twice, because the classification compares samples ACROSS
+	// destinations: two samples taken from one server always agree, so a list
+	// that repeats an entry would otherwise report "endpoint-independent" for
+	// every NAT on earth, symmetric ones included — the one claim this package
+	// must never make without evidence. Dropping the repeat instead of
+	// rejecting the list keeps the reachability half of the report, which is
+	// the half a blocked-UDP diagnosis needs, and leaves Mapping honestly
+	// unknown. Distinctness is by the configured string: that catches the
+	// accidental duplicate, while two different names for one host stay
+	// indistinguishable here and remain the caller's problem.
+	distinct := make([]string, 0, len(servers))
+	queried := make(map[string]struct{}, len(servers))
+	for _, s := range servers {
+		if _, repeat := queried[s]; repeat {
+			continue
+		}
+		queried[s] = struct{}{}
+		distinct = append(distinct, s)
+	}
+	servers = distinct
+
 	newExchanger := c.NewExchanger
 	if newExchanger == nil {
 		newExchanger = NewUDPExchanger

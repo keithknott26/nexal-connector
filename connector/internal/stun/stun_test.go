@@ -342,6 +342,35 @@ func TestObserveEndpointDependent(t *testing.T) {
 
 // One server answering is NOT a classification, and one server failing is not an
 // error: an unreachable STUN path is a legitimate, reportable observation.
+// A repeated server is ONE destination, so it must not be able to manufacture an
+// "endpoint-independent" verdict. Two samples from one server agree on every
+// NAT, symmetric ones included, which is exactly the false positive this
+// package says it must never produce: the mapping stays unknown and the server
+// is queried once.
+func TestObserveTreatsRepeatedServerAsOneDestination(t *testing.T) {
+	addr := netip.MustParseAddrPort("203.0.113.9:40000")
+	fake := &fakeExchanger{respond: respondWith(map[string]netip.AddrPort{"a.example:3478": addr}, true)}
+	c := &Client{Servers: []string{"a.example:3478", "a.example:3478"},
+		NewExchanger: func() (Exchanger, error) { return fake, nil }}
+	result, err := c.Observe(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.Reachable || result.Reflexive != addr {
+		t.Fatalf("the reachability half of the report must survive: %+v", result)
+	}
+	if result.Mapping != MappingUnknown || result.MappingLabel != "unknown" {
+		t.Fatalf("mapping = %v/%q, want unknown: one destination is not a comparison",
+			result.Mapping, result.MappingLabel)
+	}
+	if len(result.Observations) != 1 || result.Observations[0].Server != "a.example:3478" {
+		t.Fatalf("a repeat must be reported once, not twice: %+v", result.Observations)
+	}
+	if len(fake.calls) != 1 {
+		t.Fatalf("exchanges = %v, want one: a repeat must not cost a second query", fake.calls)
+	}
+}
+
 func TestObserveSingleAnswerStaysUnknownAndFailureIsNotAnError(t *testing.T) {
 	fake := &fakeExchanger{respond: respondWith(map[string]netip.AddrPort{
 		"a.example:3478": netip.MustParseAddrPort("203.0.113.9:1000")}, true)}
@@ -455,14 +484,15 @@ func TestObserveHonoursCancellation(t *testing.T) {
 	}
 }
 
-// The real UDP exchanger, against a responder in this process on loopback. This
-// is the only test that opens a socket, and it never leaves the machine.
-func TestObserveAgainstLoopbackResponder(t *testing.T) {
+// loopbackResponder starts a STUN responder in this process on a loopback port
+// and returns its host:port. It answers with the sender's own address, which is
+// what a STUN server does and which here is a loopback address.
+func loopbackResponder(t *testing.T) string {
+	t.Helper()
 	server, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
 		t.Skipf("loopback UDP unavailable in this sandbox: %v", err)
 	}
-	defer server.Close()
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -476,8 +506,6 @@ func TestObserveAgainstLoopbackResponder(t *testing.T) {
 			if !ok {
 				continue
 			}
-			// Answer with the sender's own address, which is what a STUN server
-			// does, and which here is a loopback address.
 			addr, _ := netip.AddrFromSlice(from.IP.To4())
 			reply := EncodeBindingSuccess(txid, netip.AddrPortFrom(addr, uint16(from.Port)), true)
 			if _, err := server.WriteToUDP(reply, from); err != nil {
@@ -485,10 +513,24 @@ func TestObserveAgainstLoopbackResponder(t *testing.T) {
 			}
 		}
 	}()
+	t.Cleanup(func() {
+		server.Close()
+		<-done
+	})
+	return net.JoinHostPort("127.0.0.1", itoa(server.LocalAddr().(*net.UDPAddr).Port))
+}
 
-	target := server.LocalAddr().(*net.UDPAddr)
-	addr := net.JoinHostPort("127.0.0.1", itoa(target.Port))
-	c := &Client{Servers: []string{addr, addr}, PerServerTimeout: 3 * time.Second}
+// The real UDP exchanger, against responders in this process on loopback. This
+// is the only test that opens a socket, and it never leaves the machine.
+//
+// TWO responders, not one address listed twice: both queries have to leave from
+// one local socket for the same reflexive port to come back from two different
+// destinations, which is the single-socket property the Exchanger contract
+// requires. One destination asked twice would prove nothing, which is why
+// Observe now collapses a repeat into a single query.
+func TestObserveAgainstLoopbackResponder(t *testing.T) {
+	first, second := loopbackResponder(t), loopbackResponder(t)
+	c := &Client{Servers: []string{first, second}, PerServerTimeout: 3 * time.Second}
 	result, err := c.Observe(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -499,12 +541,13 @@ func TestObserveAgainstLoopbackResponder(t *testing.T) {
 	if !result.Reflexive.Addr().IsLoopback() {
 		t.Fatalf("reflexive = %v, want a loopback address from the local responder", result.Reflexive)
 	}
+	if len(result.Observations) != 2 {
+		t.Fatalf("two distinct responders must give two observations: %+v", result.Observations)
+	}
 	// Both queries left from one socket, so the same port must come back twice.
 	if result.Mapping != MappingEndpointIndependent {
-		t.Fatalf("mapping = %v; one socket to one responder must look endpoint-independent", result.Mapping)
+		t.Fatalf("mapping = %v; one socket to two responders must look endpoint-independent", result.Mapping)
 	}
-	server.Close()
-	<-done
 }
 
 // A deadline-free context must be refused by the UDP exchanger rather than

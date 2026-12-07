@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/big"
 	"strings"
 	"sync"
 	"testing"
@@ -811,5 +812,40 @@ func TestResyncKeepsBytesFromAnUnacceptedReport(t *testing.T) {
 	}
 	if got := budget.Allowance().RemainingBytes; got != 240*gib {
 		t.Fatalf("remaining %d, want %d", got, 240*gib)
+	}
+}
+
+// A large monthly budget used to wrap the taper's uint64 product (floor * remaining),
+// which made the rate jump straight to the bounded taper floor on entering the band
+// instead of easing down across it. 1 PiB is above the ~14 TB where the product passes
+// 2^64; the assertion is the taper's own shape, not a magic number.
+func TestTaperDoesNotWrapForALargeBudget(t *testing.T) {
+	limit := uint64(1) << 50
+	floor := sustainedFloor(limit)
+	band := limit / TaperFraction
+	for _, remaining := range []uint64{band - 1, band * 3 / 4, band / 2, band / 4, 1} {
+		budget, _, _ := newBudget(t, window(limit, limit-remaining))
+		if err := budget.Sync(context.Background()); err != nil {
+			t.Fatalf("Sync: %v", err)
+		}
+		allowance := budget.Allowance()
+		if !allowance.Capped || allowance.Paused {
+			t.Fatalf("remaining %d is inside the taper band: %+v", remaining, allowance)
+		}
+		// The exact linear point, floor * remaining / band, in arbitrary precision so the
+		// expectation is independent of the arithmetic under test.
+		exact := new(big.Int).Mul(new(big.Int).SetUint64(floor), new(big.Int).SetUint64(remaining))
+		want := exact.Div(exact, new(big.Int).SetUint64(band)).Uint64()
+		if low := floor / TaperFloorDivisor; want < low {
+			want = low
+		}
+		if got := allowance.BytesPerSecond; got != want {
+			t.Fatalf("remaining %d: taper rate %d is not the linear point %d (floor %d)",
+				remaining, got, want, floor)
+		}
+		if allowance.BytesPerSecond > floor {
+			t.Fatalf("remaining %d: taper rate %d exceeded the sustained floor %d",
+				remaining, allowance.BytesPerSecond, floor)
+		}
 	}
 }

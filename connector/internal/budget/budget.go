@@ -47,6 +47,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math/bits"
 	"sync"
 	"time"
 
@@ -368,7 +369,7 @@ func (b *Budget) Allowance() Allowance {
 	// donor keeps a usable trickle rather than falling off a cliff.
 	rate := floor
 	if taperFrom > 0 {
-		rate = floor * remaining / taperFrom
+		rate = taperRate(floor, remaining, taperFrom)
 	}
 	if min := floor / TaperFloorDivisor; rate < min {
 		rate = min
@@ -380,6 +381,31 @@ func (b *Budget) Allowance() Allowance {
 		LimitBytes: limit, Source: "coordinator",
 		Reason: fmt.Sprintf("approaching the monthly budget (last %d%% remaining); repair and relay work is tapered as §16 requires",
 			100/TaperFraction)}
+}
+
+// taperRate is floor * remaining / taperFrom, the linear taper across the last
+// TaperFraction of the budget, computed through a 128-bit intermediate.
+//
+// The plain uint64 product wrapped for a large budget: with a monthly limit around 14 TB
+// or more, floor * remaining exceeds 2^64 and the quotient came out near zero, so the
+// taper collapsed to its bounded floor the moment the band was entered instead of easing
+// down across it. The wrap is silent, and the donors it hits are exactly the ones whose
+// budget is big enough to matter.
+//
+// remaining < taperFrom at every call site (Allowance returns the healthy decision
+// otherwise), so the real quotient is below floor and always fits in 64 bits. Both
+// degenerate guards below are therefore unreachable today and are kept so a future caller
+// gets a clamped answer rather than a division panic.
+func taperRate(floor, remaining, taperFrom uint64) uint64 {
+	if taperFrom == 0 || remaining >= taperFrom {
+		return floor
+	}
+	hi, lo := bits.Mul64(floor, remaining)
+	if hi >= taperFrom {
+		return floor
+	}
+	rate, _ := bits.Div64(hi, lo, taperFrom)
+	return rate
 }
 
 // sustainedFloor is limit spread evenly across the window: the rate that, run without

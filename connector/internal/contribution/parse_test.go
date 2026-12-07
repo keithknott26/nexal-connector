@@ -98,6 +98,11 @@ func TestThermalIsPositiveOnly(t *testing.T) {
 		{"explicit throttle is believed", thermThrottled, ThermalThrottled, 62},
 		{"explicit warning level is believed", "Thermal warning level: 2\n", ThermalThrottled, 0},
 		{"warning level zero is not a throttle", "Thermal warning level: 0\n", ThermalUnknown, 0},
+		// A full speed limit is silence, not health, so it must not mask a
+		// warning level stated in the same output.
+		{"warning level is believed beside speed limit 100", thermFullSpeed + "Thermal warning level: 2\n", ThermalThrottled, 0},
+		{"performance warning level is believed beside speed limit 100", "Performance warning level: 1\n" + thermFullSpeed, ThermalThrottled, 0},
+		{"warning level zero beside speed limit 100 stays unknown", thermFullSpeed + "Thermal warning level: 0\n", ThermalUnknown, 100},
 	} {
 		state, limit, err := ThermalFromTherm([]byte(c.in))
 		if err != nil || state != c.state || limit != c.limit {

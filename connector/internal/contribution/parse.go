@@ -137,19 +137,21 @@ func ThermalFromTherm(b []byte) (state ThermalState, speedLimit int, err error) 
 		}
 		// CPU_Speed_Limit = 100 is the ambiguous case in miniature: it means
 		// "not throttled right now" on a machine that reports, and it is also
-		// what a machine that has recorded nothing since boot may print. It
-		// yields Unknown for the same reason silence does, with the limit
-		// carried through so status can show what was read.
-		return ThermalUnknown, limit, nil
+		// what a machine that has recorded nothing since boot may print. On its
+		// own it yields Unknown for the same reason silence does, with the limit
+		// carried through so status can show what was read. It is not evidence
+		// AGAINST a throttle either, so it must not hide a warning level stated
+		// in the same output: that check still runs below.
+		speedLimit = limit
 	}
 	// A nonzero warning level is a positive statement of thermal pressure. Level
-	// 0 means "no pressure recorded", which is the ambiguous case again.
-	if m := warningLevelRE.FindAllSubmatch(b, -1); len(m) >= 1 {
-		for _, match := range m {
-			if level, perr := strconv.Atoi(string(match[1])); perr == nil && level > 0 {
-				return ThermalThrottled, 0, nil
-			}
+	// 0 means "no pressure recorded", which is the ambiguous case again. The
+	// limit is reported as 0 here: status renders a throttled limit as
+	// "throttled to N% of nominal CPU speed", and 100% would contradict it.
+	for _, match := range warningLevelRE.FindAllSubmatch(b, -1) {
+		if level, perr := strconv.Atoi(string(match[1])); perr == nil && level > 0 {
+			return ThermalThrottled, 0, nil
 		}
 	}
-	return ThermalUnknown, 0, nil
+	return ThermalUnknown, speedLimit, nil
 }

@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -480,5 +481,48 @@ func TestWriteFrameLengthEncodings(t *testing.T) {
 		}
 		client.Close()
 		server.Close()
+	}
+}
+
+// stallingConn accepts only the first few bytes of the first write and then
+// fails it, the way a socket does when the write deadline expires mid-frame.
+// Later writes succeed, as they would once the deadline is renewed.
+type stallingConn struct {
+	net.Conn
+	wrote  []byte
+	failed bool
+}
+
+func (s *stallingConn) Write(p []byte) (int, error) {
+	if !s.failed {
+		s.failed = true
+		n := min(3, len(p))
+		s.wrote = append(s.wrote, p[:n]...)
+		return n, os.ErrDeadlineExceeded
+	}
+	s.wrote = append(s.wrote, p...)
+	return len(p), nil
+}
+func (s *stallingConn) SetWriteDeadline(time.Time) error { return nil }
+func (s *stallingConn) Close() error                     { return nil }
+
+func TestFailedWriteStopsLaterFramesFromSplicingIntoIt(t *testing.T) {
+	raw := &stallingConn{}
+	c := &Conn{conn: raw, max: 1 << 10}
+	if err := c.WriteText([]byte("host details")); !errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("first write = %v, want the socket's own error", err)
+	}
+	partial := len(raw.wrote)
+	if err := c.WriteText([]byte("ping")); !errors.Is(err, ErrClosed) {
+		t.Fatalf("write after a failed write = %v, want ErrClosed", err)
+	}
+	if err := c.writeFrame(opPong, nil); !errors.Is(err, ErrClosed) {
+		t.Fatalf("pong after a failed write = %v, want ErrClosed", err)
+	}
+	if err := c.Close(); err != nil {
+		t.Fatalf("Close after a failed write = %v", err)
+	}
+	if len(raw.wrote) != partial {
+		t.Fatalf("%d bytes followed the unfinished frame", len(raw.wrote)-partial)
 	}
 }

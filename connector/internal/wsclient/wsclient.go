@@ -157,7 +157,7 @@ type Conn struct {
 	br     *bufio.Reader
 	max    int
 	wmu    sync.Mutex
-	closed bool // guarded by wmu: a close frame has been sent
+	closed bool // guarded by wmu: a close frame has been sent, or a frame write failed
 }
 
 // Dial performs the opening handshake and returns a ready connection.
@@ -542,6 +542,13 @@ func (c *Conn) writeFrame(op byte, payload []byte) error {
 // writeFrameLocked writes a single FIN frame with a fresh masking key. A write
 // deadline bounds it so a peer that stops reading cannot block a writer (and,
 // through the lock, every other writer) forever.
+//
+// A failed write ends the connection for writing. The deadline may expire
+// after only part of the frame reached the socket, and since every call renews
+// that deadline, the next frame would otherwise be written into the middle of
+// the unfinished one and the server would decode the splice as frames. Callers
+// that carry on after a failed write (the host-details reporter retries on its
+// next tick) therefore get ErrClosed instead.
 func (c *Conn) writeFrameLocked(op byte, payload []byte) error {
 	header := make([]byte, 0, 14)
 	header = append(header, 0x80|op)
@@ -567,5 +574,8 @@ func (c *Conn) writeFrameLocked(op byte, payload []byte) error {
 	}
 	_ = c.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
 	_, err := c.conn.Write(frame)
+	if err != nil {
+		c.closed = true
+	}
 	return err
 }

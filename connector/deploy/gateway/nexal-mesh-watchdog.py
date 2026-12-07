@@ -18,6 +18,7 @@ Pass --dry-run to report without bouncing. Standard library only.
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -114,14 +115,26 @@ def main():
     found = decide(doc, state, now)
     if found and now - state.get("last_bounce", 0) >= COOLDOWN:
         peer, reason = found
-        os.makedirs(LOGDIR, mode=0o700, exist_ok=True)
-        path = os.path.join(LOGDIR, time.strftime("%Y%m%d-%H%M%S") + f"-{peer}.log")
-        evidence(path, peer, reason)
+        # A peer with no fqdn is named by its public key, and base64 has "/" in it.
+        path = os.path.join(LOGDIR, time.strftime("%Y%m%d-%H%M%S") + "-" + re.sub(r"[^A-Za-z0-9_-]", "_", peer)[:64] + ".log")
+        # The evidence is a courtesy; the bounce is the job. A full disk or a `netbird status -d` that hangs
+        # must not leave the link dead, which it would on every run, since the state is not saved either.
+        try:
+            os.makedirs(LOGDIR, mode=0o700, exist_ok=True)
+            evidence(path, peer, reason)
+            saved = f"evidence {path}"
+        except (OSError, subprocess.SubprocessError) as e:
+            saved = f"evidence not saved: {e}"
         if a.dry_run:
-            print(f"would bounce the mesh: {peer}: {reason} (evidence {path})")
+            print(f"would bounce the mesh: {peer}: {reason} ({saved})")
         else:
-            print(f"bouncing the mesh: {peer}: {reason} (evidence {path})")
-            subprocess.run(["netbird", "down"], timeout=60)
+            print(f"bouncing the mesh: {peer}: {reason} ({saved})")
+            # `up` follows even when `down` fails or times out: a down that took effect with no up after it
+            # leaves the gateway off the mesh with no connected peer for a later run to judge.
+            try:
+                subprocess.run(["netbird", "down"], timeout=60)
+            except (OSError, subprocess.SubprocessError) as e:
+                print(f"netbird down failed: {e}")
             subprocess.run(["netbird", "up"], timeout=120)
             state["last_bounce"] = now
             state["peers"] = {}  # counters restart with the new sessions

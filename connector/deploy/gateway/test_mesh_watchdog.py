@@ -1,4 +1,5 @@
-import importlib.util, os, unittest
+import contextlib, importlib.util, io, json, os, subprocess, sys, tempfile, unittest
+from unittest import mock
 
 spec = importlib.util.spec_from_file_location("wd", os.path.join(os.path.dirname(__file__), "nexal-mesh-watchdog.py"))
 wd = importlib.util.module_from_spec(spec)
@@ -62,6 +63,68 @@ class Decide(unittest.TestCase):
 
     def test_disconnected_peer_ignored(self):
         self.assertIsNone(self.run_samples([peer(0, 5000 + 900 * i, status="Connecting") for i in range(8)]))
+
+
+class Main(unittest.TestCase):
+    """main() with netbird faked: the status shows a peer stuck long enough to need a bounce."""
+
+    def run_main(self, fail=(), fqdn="mac-mini-m4.peers.mesh.nexal.systems", logdir=None, key="k1"):
+        calls = []
+        stuck = peer(100, 100, reason="session-pending", key=key)
+        stuck["fqdn"] = fqdn
+
+        def run(cmd, **kw):
+            calls.append(cmd[:2])
+            for want, exc in fail:
+                if cmd[:len(want)] == want:
+                    raise exc
+            return subprocess.CompletedProcess(cmd, 0, json.dumps(doc(stuck)), "")
+
+        with tempfile.TemporaryDirectory() as d:
+            state = os.path.join(d, "state", "state.json")
+            os.makedirs(os.path.dirname(state))
+            with open(state, "w") as f:
+                json.dump({"peers": {key: {"samples": [], "pending_since": 1.0}}}, f)
+            self.logdir = logdir or os.path.join(d, "log")
+            with mock.patch.object(wd, "STATE", state), mock.patch.object(wd, "LOGDIR", self.logdir), \
+                    mock.patch.object(wd.subprocess, "run", run), mock.patch.object(sys, "argv", ["wd"]), \
+                    contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(wd.main(), 0)
+            self.logs = os.listdir(self.logdir) if os.path.isdir(self.logdir) else []
+            with open(state) as f:
+                return calls, out.getvalue(), json.load(f)
+
+    def test_bounces_and_saves_evidence(self):
+        calls, out, state = self.run_main()
+        self.assertEqual(calls[-2:], [["netbird", "down"], ["netbird", "up"]])
+        self.assertEqual(len(self.logs), 1)
+        self.assertTrue(self.logs[0].endswith("-mac-mini-m4.log"), self.logs)
+        self.assertIn("last_bounce", state)
+
+    def test_hung_evidence_does_not_stop_the_bounce(self):
+        hung = subprocess.TimeoutExpired(["netbird", "status", "-d"], 30)
+        calls, out, state = self.run_main(fail=[(["netbird", "status", "-d"], hung)])
+        self.assertEqual(calls[-2:], [["netbird", "down"], ["netbird", "up"]])
+        self.assertIn("evidence not saved", out)
+        self.assertIn("last_bounce", state)
+
+    def test_unwritable_log_directory_does_not_stop_the_bounce(self):
+        with tempfile.NamedTemporaryFile() as not_a_dir:
+            calls, out, state = self.run_main(logdir=os.path.join(not_a_dir.name, "log"))
+        self.assertEqual(calls[-2:], [["netbird", "down"], ["netbird", "up"]])
+        self.assertIn("evidence not saved", out)
+
+    def test_down_timing_out_still_brings_the_mesh_up(self):
+        calls, out, state = self.run_main(fail=[(["netbird", "down"], subprocess.TimeoutExpired(["netbird", "down"], 60))])
+        self.assertEqual(calls[-1], ["netbird", "up"])
+        self.assertIn("netbird down failed", out)
+        self.assertIn("last_bounce", state)
+
+    def test_peer_named_by_a_public_key_with_a_slash_gets_an_evidence_file(self):
+        calls, out, state = self.run_main(fqdn="", key="ab/cd+ef=")
+        self.assertEqual(calls[-1], ["netbird", "up"])
+        self.assertEqual(len(self.logs), 1)
+        self.assertTrue(self.logs[0].endswith("-ab_cd_ef_.log"), self.logs)
 
 
 if __name__ == "__main__":

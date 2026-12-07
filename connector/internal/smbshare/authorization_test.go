@@ -1,8 +1,10 @@
 package smbshare
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"encoding/base64"
+	"strings"
 	"testing"
 	"time"
 )
@@ -74,9 +76,44 @@ func TestRecoveryAuthorityPublicKeyDecodeIsStrict(t *testing.T) {
 	if got, err := DecodeRecoveryPublicKey(raw); err != nil || !got.Equal(pub) {
 		t.Fatal("valid key rejected")
 	}
-	for _, bad := range []string{"", "not-base64", base64.RawURLEncoding.EncodeToString(pub[:10])} {
+	for _, bad := range []string{"", "not-base64", base64.RawURLEncoding.EncodeToString(pub[:10]),
+		nonCanonical(t, raw), raw[:20] + "\n" + raw[20:], raw + "\r\n", raw + "="} {
 		if _, err := DecodeRecoveryPublicKey(bad); err == nil {
 			t.Fatalf("bad key %q accepted", bad)
 		}
+	}
+}
+
+// nonCanonical returns a different string that lenient base64url decodes to the
+// same bytes, by setting an unused low bit of the final character.
+func nonCanonical(t *testing.T, encoded string) string {
+	t.Helper()
+	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+	last := strings.IndexByte(alphabet, encoded[len(encoded)-1])
+	if last < 0 || last&1 != 0 {
+		t.Fatalf("unexpected final character in %q", encoded)
+	}
+	other := encoded[:len(encoded)-1] + string(alphabet[last|1])
+	want, err1 := base64.RawURLEncoding.DecodeString(encoded)
+	got, err2 := base64.RawURLEncoding.DecodeString(other)
+	if err1 != nil || err2 != nil || !bytes.Equal(want, got) {
+		t.Fatal("fixture is not an alternative spelling of the same bytes")
+	}
+	return other
+}
+
+func TestRecoveryAuthorizationRefusesRespelledSignature(t *testing.T) {
+	now := time.Now().UTC()
+	grant, selected, pub := authorizedFixture(t, now)
+	sig := grant.Signature
+	for _, respelled := range []string{nonCanonical(t, sig), sig[:40] + "\n" + sig[40:], sig + "\r\n", sig + "=="} {
+		candidate := grant
+		candidate.Signature = respelled
+		if VerifyRecoveryAuthorization(candidate, pub, selected, now, true) == nil {
+			t.Fatalf("respelled signature %q accepted", respelled)
+		}
+	}
+	if err := VerifyRecoveryAuthorization(grant, pub, selected, now, true); err != nil {
+		t.Fatalf("canonical signature rejected: %v", err)
 	}
 }

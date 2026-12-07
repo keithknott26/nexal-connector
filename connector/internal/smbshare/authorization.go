@@ -75,17 +75,31 @@ func VerifyRecoveryAuthorization(a RecoveryAuthorization, key ed25519.PublicKey,
 	if err != nil {
 		return err
 	}
-	sig, err := base64.RawURLEncoding.DecodeString(a.Signature)
-	if err != nil || len(sig) != ed25519.SignatureSize || !ed25519.Verify(key, []byte(text), sig) {
+	sig, err := decodeCanonical(a.Signature, ed25519.SignatureSize)
+	if err != nil || !ed25519.Verify(key, []byte(text), sig) {
 		return errors.New("recovery authorization signature is invalid")
 	}
 	return nil
 }
 
 func DecodeRecoveryPublicKey(raw string) (ed25519.PublicKey, error) {
-	b, err := base64.RawURLEncoding.DecodeString(raw)
-	if err != nil || len(b) != ed25519.PublicKeySize {
+	b, err := decodeCanonical(raw, ed25519.PublicKeySize)
+	if err != nil {
 		return nil, errors.New("invalid pinned recovery authorization public key")
 	}
 	return ed25519.PublicKey(b), nil
+}
+
+// decodeCanonical accepts only the one unpadded base64url spelling of exactly
+// size bytes. encoding/base64 by default skips CR and LF anywhere in its input
+// and ignores the unused low bits of the final character, so without this a
+// 64-byte signature has sixteen accepted spellings (more with line breaks) and
+// a grant could be re-presented under a signature string that differs from the
+// one the coordinator issued. The exact-length check is what excludes the line
+// breaks: Strict alone still skips them.
+func decodeCanonical(raw string, size int) ([]byte, error) {
+	if len(raw) != base64.RawURLEncoding.EncodedLen(size) {
+		return nil, errors.New("not canonical base64url of the expected size")
+	}
+	return base64.RawURLEncoding.Strict().DecodeString(raw)
 }

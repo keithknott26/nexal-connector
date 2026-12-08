@@ -263,6 +263,59 @@ func TestDoctorReportsBlockedSTUN(t *testing.T) {
 	}
 }
 
+func TestDoctorDoesNotDiagnoseBlockedUDPWhenTheObservationWasInterrupted(t *testing.T) {
+	// What stun.Client.Observe returns when Ctrl-C lands mid-query: no error,
+	// nothing reachable, and the one server it got to marked as failed.
+	result := stun.Result{Reachable: false, MappingLabel: "unknown", Summary: stun.MappingUnknown.Summary(),
+		Observations: []stun.Observation{{Server: "stun.cloudflare.com:3478", Error: "context canceled"}}}
+	message := func(report Report) string {
+		for _, check := range report.Checks {
+			if check.ID == "nat_reflexive" {
+				return check.Message
+			}
+		}
+		t.Fatal("missing check nat_reflexive")
+		return ""
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	d := natDeps(validConfig(), result, nil)
+	d.observeNAT = func(context.Context) (stun.Result, error) {
+		cancel()
+		return result, nil
+	}
+	report := inspect(ctx, "ignored", false, true, d)
+	if status(t, report, "nat_reflexive") != "warning" || !report.NetworkContacted {
+		t.Fatalf("an interrupted observation is a warning on a run that did contact the network: %+v", report)
+	}
+	if got := message(report); strings.Contains(got, "blocked") || !strings.Contains(got, "interrupted") {
+		t.Fatalf("an interrupted observation must not be read as a blocked port: %q", got)
+	}
+	if report.NAT == nil || report.NAT.Reachable || report.NAT.ReflexiveAddress != "" || len(report.NAT.Servers) != 1 {
+		t.Fatalf("the per-server outcomes must still be reported, with no address: %+v", report.NAT)
+	}
+	for _, check := range report.Checks {
+		if check.ID == "nat_mapping" {
+			t.Fatal("no mapping check may be emitted without an observation")
+		}
+	}
+	// The same silence on a run that was left to finish IS the blocked finding.
+	finished := inspect(context.Background(), "ignored", false, true, natDeps(validConfig(), result, nil))
+	if got := message(finished); !strings.Contains(got, "blocked") {
+		t.Fatalf("an uninterrupted silent run must keep the blocked-UDP diagnosis: %q", got)
+	}
+	// An answer that arrived before the interruption is still an answer.
+	answered := stun.Result{Reachable: true, Reflexive: netip.MustParseAddrPort("203.0.113.9:1000"),
+		Mapping: stun.MappingUnknown, MappingLabel: stun.MappingUnknown.String(), Summary: stun.MappingUnknown.Summary()}
+	ctx, cancel = context.WithCancel(context.Background())
+	d.observeNAT = func(context.Context) (stun.Result, error) {
+		cancel()
+		return answered, nil
+	}
+	if report := inspect(ctx, "ignored", false, true, d); status(t, report, "nat_reflexive") != "pass" {
+		t.Fatal("an address observed before the interruption must still be reported")
+	}
+}
+
 func TestDoctorReportsSTUNStartFailureWithoutLeakingTheError(t *testing.T) {
 	failure := errors.New("listen udp 192.168.7.7:0: bind: private-detail")
 	report := inspect(context.Background(), "ignored", false, true, natDeps(validConfig(), stun.Result{}, failure))

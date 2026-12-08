@@ -176,10 +176,20 @@ func inspect(ctx context.Context, path string, probe, nat bool, d dependencies) 
 		report.NetworkContacted = true
 		natCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
 		result, err := d.observeNAT(natCtx)
+		// Read before cancel(), which would make every run look interrupted.
+		interrupted := natCtx.Err() != nil
 		cancel()
 		switch {
 		case err != nil:
 			add("nat_reflexive", "warning", "The STUN observation could not be started. No NAT conclusion is implied.")
+		case !result.Reachable && interrupted:
+			// Ctrl-C or the overall bound ended the observation before a server
+			// had its full turn. Silence from a server that was cut off is not
+			// evidence about the network, so the blocked-UDP diagnosis below
+			// would be invented. The per-server outcomes are still attached.
+			report.NAT = &NAT{Reachable: false, Mapping: result.MappingLabel,
+				Summary: result.Summary, Servers: result.Observations}
+			add("nat_reflexive", "warning", "The STUN observation was interrupted before any server answered, so this host's public address is unknown. No NAT or firewall conclusion is implied; run doctor --stun again.")
 		case !result.Reachable:
 			report.NAT = &NAT{Reachable: false, Mapping: result.MappingLabel,
 				Summary: result.Summary, Servers: result.Observations}

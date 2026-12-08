@@ -43,12 +43,25 @@ var (
 )
 
 // ValidMeshHost accepts a mesh DNS name or an RFC 6598 (100.64.0.0/10) mesh
-// address. A public literal address is refused so SMB never leaves the mesh.
+// address. A public literal address is refused so SMB never leaves the mesh,
+// including the shorthand and hex spellings only inet_aton understands.
 func ValidMeshHost(host string) bool {
 	if a, err := netip.ParseAddr(host); err == nil {
 		return a.Is4() && netip.MustParsePrefix("100.64.0.0/10").Contains(a)
 	}
-	return len(host) <= 253 && hostPattern.MatchString(host)
+	return len(host) <= 253 && hostPattern.MatchString(host) && !numericLabel(host[strings.LastIndexByte(host, '.')+1:])
+}
+
+// numericLabel reports whether a DNS label reads as a number to inet_aton:
+// all decimal digits, or "0x" followed by hex digits. A name ending in such a
+// label is not a DNS name at all (no TLD is numeric); the system resolver and
+// the SMB client parse it as an IPv4 literal instead, so "8.8.8" or
+// "0x8.0x8.0x8.0x8" would name a public address while passing as a hostname.
+func numericLabel(label string) bool {
+	if rest, ok := strings.CutPrefix(label, "0x"); ok {
+		return strings.Trim(rest, "0123456789abcdef") == ""
+	}
+	return strings.Trim(label, "0123456789") == ""
 }
 
 func (d Destination) Validate() error {

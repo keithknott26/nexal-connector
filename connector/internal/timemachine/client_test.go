@@ -111,12 +111,22 @@ func TestResolvesInsideMeshLiteralHostsAndOddAnswers(t *testing.T) {
 
 func TestValidMeshHost(t *testing.T) {
 	for host, want := range map[string]bool{
-		"tm-gw-1.netbird.cloud":           true,
-		"100.64.0.1":                      true,
-		"100.127.255.254":                 true,
-		"100.128.0.1":                     false,
-		"100.63.255.255":                  false,
-		"8.8.8.8":                         false,
+		"tm-gw-1.netbird.cloud": true,
+		"100.64.0.1":            true,
+		"100.127.255.254":       true,
+		"100.128.0.1":           false,
+		"100.63.255.255":        false,
+		"8.8.8.8":               false,
+		// inet_aton spellings of public addresses that netip does not parse.
+		"8.8.8":                           false,
+		"8.526344":                        false,
+		"0x8.0x8.0x8.0x8":                 false,
+		"010.010.010.010":                 false,
+		"gw.0x":                           false,
+		"gw.100":                          false,
+		"100.64.0.1.netbird.io":           true,
+		"gw-0x1f.mesh.x0":                 true,
+		"1.2.3.4a":                        true,
 		"fd00::1":                         false,
 		"localhost":                       false,
 		"Upper.Example.com":               false,

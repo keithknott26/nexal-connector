@@ -49,7 +49,10 @@ var (
 	secretField = regexp.MustCompile(`(?i)(\\?"?[A-Za-z_-]*(?:token|secret|password|passwd|passphrase|setup_?key|api_?key|private_?key|credential|psk)[A-Za-z_-]*\\?"?\s*[:=]\s*)(\\"(?:[^"\\]|\\\\\\"|\\\\.)*\\"|"(?:[^"\\]|\\.)*"|[^\s,}&]+)`)
 	// Product and common vendor token shapes.
 	prefixedToken = regexp.MustCompile(`\b(?:enr|nxl|nxt|tok|sk|pk|hk|adm|ghp|gho|xox[abp])_[A-Za-z0-9_-]{8,}`)
-	macAddress    = regexp.MustCompile(`(?i)\b[0-9a-f]{2}(?::[0-9a-f]{2}){5}\b`)
+	// Six octets joined by colons or by hyphens: wol.ParseMAC accepts both, so
+	// either spelling can reach a log. One separator throughout, so a date or a
+	// UUID is not mistaken for an address.
+	macAddress = regexp.MustCompile(`(?i)\b[0-9a-f]{2}(?:(?::[0-9a-f]{2}){5}|(?:-[0-9a-f]{2}){5})\b`)
 	// A long unbroken run of key-alphabet characters mixing letters and digits.
 	longRun = regexp.MustCompile(`[A-Za-z0-9+/_=-]{32,}`)
 )

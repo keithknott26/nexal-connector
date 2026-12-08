@@ -134,3 +134,21 @@ func TestRedactSecretsInEscapedJSON(t *testing.T) {
 		}
 	}
 }
+
+// wol.ParseMAC accepts aa-bb-cc-dd-ee-ff as well as the colon form, so a MAC
+// can reach a log in either spelling and the bundle promises both are gone.
+func TestRedactMACAddressesInEitherSpelling(t *testing.T) {
+	for in, want := range map[string]string{
+		"wake aa:bb:cc:dd:ee:01 sent": "wake [mac] sent",
+		"wake aa-bb-cc-dd-ee-01 sent": "wake [mac] sent",
+		"mac=AA-BB-CC-DD-EE-01":       "mac=[mac]",
+		// Not addresses: mixed separators, too few octets, a dashed timestamp.
+		"aa:bb-cc:dd-ee:01":         "aa:bb-cc:dd-ee:01",
+		"build aa-bb-cc-dd-ee":      "build aa-bb-cc-dd-ee",
+		"at 2026-12-08T01-02-03 ok": "at 2026-12-08T01-02-03 ok",
+	} {
+		if got := Redact(in); got != want {
+			t.Errorf("Redact(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

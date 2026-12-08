@@ -151,6 +151,15 @@ func (c Canary) Configure(enabled bool) error {
 			if _, err := rand.Read(random); err != nil {
 				return err
 			}
+			// No baseline means no decoy was ever recorded, so a file already here
+			// is the leftover of a Configure that created it and then failed or
+			// was killed before the state was saved. It is evidence of nothing,
+			// and leaving it would make the exclusive create below -- and so
+			// every later attempt to enable the canary -- fail forever. Remove
+			// unlinks a planted symlink itself, never its target.
+			if err := root.Remove(canaryName); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
 			f, err := root.OpenFile(canaryName, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 			if err != nil {
 				return err

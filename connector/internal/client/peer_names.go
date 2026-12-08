@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Peer names (coordinator migration 0089): how this tenant's apps display a peer of
@@ -26,7 +27,12 @@ func ValidPeerAddress(s string) bool {
 }
 
 // CleanPeerName trims a name and checks it: 0..60 characters (0 removes the name), no control characters.
+// A name that is not valid UTF-8 is refused: encoding/json would send each stray byte as U+FFFD, so the
+// coordinator would store a different name from the one that was typed.
 func CleanPeerName(s string) (string, error) {
+	if !utf8.ValidString(s) {
+		return "", errors.New("names must be valid UTF-8 text")
+	}
 	s = strings.TrimSpace(s)
 	if len([]rune(s)) > MaxPeerName {
 		return "", errors.New("names are at most 60 characters")

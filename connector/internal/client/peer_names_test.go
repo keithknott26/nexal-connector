@@ -40,6 +40,16 @@ func TestCleanPeerName(t *testing.T) {
 	if _, err := CleanPeerName(strings.Repeat("a", MaxPeerName+1)); err == nil {
 		t.Error("expected too-long error")
 	}
+	// encoding/json would send each stray byte as U+FFFD, so the coordinator would
+	// store a name the person never typed (a Latin-1 "café" becomes "caf\ufffd").
+	for _, bad := range []string{"caf\xe9", "\xff", "Studio \xc3", "\xed\xa0\x80"} {
+		if got, err := CleanPeerName(bad); err == nil {
+			t.Fatalf("CleanPeerName(%q) = %q, want an error for invalid UTF-8", bad, got)
+		}
+	}
+	if got, err := CleanPeerName("Büro-Mac 🖥"); err != nil || got != "Büro-Mac 🖥" {
+		t.Fatalf("CleanPeerName(valid non-ASCII) = %q, %v", got, err)
+	}
 	if _, err := CleanPeerName("bad\x00name"); err == nil {
 		t.Error("expected control character error")
 	}

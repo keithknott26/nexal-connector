@@ -186,7 +186,14 @@ func NewStore(o StoreOptions) (*Store, error) {
 	ok := false
 	defer func() {
 		if !ok {
-			s.Close()
+			// Not Close: that releases the directory's Admission charge, and a
+			// store that failed to open never registered one. The entry it would
+			// drop belongs to whichever live Store already owns this directory
+			// (the ErrConflict case below), whose bytes must stay accounted for.
+			s.mu.Lock()
+			s.closed = true
+			_ = s.teardownLocked()
+			s.mu.Unlock()
 		}
 	}()
 	s.dir, err = root.Open(".")

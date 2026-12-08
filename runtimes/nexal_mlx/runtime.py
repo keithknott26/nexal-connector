@@ -16,7 +16,7 @@ from .profiles import TOKENIZERS, encode_prompt, format_prompt
 
 from .security import (
     Rejected, absolute_local, digest, exact_keys, integer, read_regular,
-    strict_json, verify_model,
+    schema_is, strict_json, verify_model,
 )
 
 RUNTIME_VERSION = "0.2.0"
@@ -53,7 +53,7 @@ def config_from_file(path: str) -> dict:
     config = strict_json(read_regular(absolute_local(path), 64 * 1024, private=True))
     exact_keys(config, {"schema_version", "model_directory", "model_manifest_sha256",
                         "dependency_receipt", "dependency_receipt_sha256"})
-    if config["schema_version"] != 1:
+    if not schema_is(config["schema_version"]):
         raise Rejected("unsupported runtime config")
     return config
 
@@ -73,7 +73,7 @@ def verify_dependencies(config: dict) -> None:
     receipt = strict_json(data)
     exact_keys(receipt, {"schema_version", "macos_hardware_smoke_passed", "python_version",
                          "packages", "requirements_lock_sha256", "wheel_sha256"})
-    if receipt["schema_version"] != 1 or receipt["macos_hardware_smoke_passed"] is not True:
+    if not schema_is(receipt["schema_version"]) or receipt["macos_hardware_smoke_passed"] is not True:
         raise Rejected("Mac hardware release gate has not been approved")
     if receipt["python_version"] != platform.python_version():
         raise Rejected("Python version differs from the tested environment")
@@ -119,7 +119,7 @@ def verify_admission(path: str, required: int, model_digest: str, *, now: float 
     exact_keys(grant, {"schema_version", "attempt_id", "model_manifest_sha256",
                        "reserved_bytes", "available_bytes", "owner_reserve_bytes",
                        "observed_at_unix", "expires_at_unix"})
-    if grant["schema_version"] != 1 or grant["model_manifest_sha256"] != model_digest:
+    if not schema_is(grant["schema_version"]) or grant["model_manifest_sha256"] != model_digest:
         raise Rejected("admission is for a different model")
     if not isinstance(grant["attempt_id"], str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", grant["attempt_id"]):
         raise Rejected("invalid attempt identity")

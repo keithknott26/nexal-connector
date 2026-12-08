@@ -86,6 +86,17 @@ def integer(value: Any, minimum: int = 0, maximum: int = 1 << 50) -> int:
     return value
 
 
+def schema_is(value: Any, version: int = 1) -> bool:
+    """True only for the JSON integer `version`.
+
+    A bare `value != 1` also lets `true` and `1.0` through, because Python
+    compares both equal to 1. The Go supervisor decodes the same config and
+    admission files into an int and refuses those spellings, so accepting them
+    here would let the two halves of one contract disagree about one file.
+    """
+    return type(value) is int and value == version
+
+
 def check_metadata(value: Any) -> None:
     """Disallow model-supplied Python, external files and custom architectures."""
     if isinstance(value, dict):
@@ -119,7 +130,7 @@ def verify_model(directory: str, expected_manifest_sha256: str) -> dict:
     manifest = strict_json(manifest_data)
     exact_keys(manifest, {"schema_version", "model_id", "revision", "license",
                           "model_type", "files", "memory"})
-    if (manifest["schema_version"] != 1 or not isinstance(manifest["model_type"], str)
+    if (not schema_is(manifest["schema_version"]) or not isinstance(manifest["model_type"], str)
             or manifest["model_type"] not in TOKENIZERS):
         raise Rejected("only schema 1 and reviewed built-in architectures are approved")
     if not isinstance(manifest["revision"], str) or not re.fullmatch(

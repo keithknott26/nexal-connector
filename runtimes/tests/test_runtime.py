@@ -180,6 +180,28 @@ class SecurityTests(LocalFixture):
             self.assertEqual(cli.main(["verify-model", "--config", config]), 2)
         self.assertEqual(json.loads(errors.getvalue())["error"]["code"], "RUNTIME_REJECTED")
 
+    def test_schema_version_must_be_the_integer_one(self):
+        # `true == 1` and `1.0 == 1` in Python, so a bare `!= 1` accepted both,
+        # while the Go supervisor refuses them when it decodes the same files.
+        for value in (True, 1.0, "1", 2, None):
+            with self.subTest(manifest=value):
+                self.manifest["schema_version"] = value
+                self.pin_model()
+                with self.assertRaises(Rejected):
+                    self.verify()
+            with self.subTest(config=value), self.assertRaises(Rejected):
+                runtime.config_from_file(self.jsonfile("config.json", {
+                    "schema_version": value, "model_directory": str(self.model),
+                    "model_manifest_sha256": self.model_hash, "dependency_receipt": "/invalid",
+                    "dependency_receipt_sha256": "0" * 64,
+                }))
+            with self.subTest(admission=value), self.assertRaises(Rejected):
+                runtime.verify_admission(self.admission(schema_version=value), 1000,
+                                         self.model_hash, now=1001)
+        self.manifest["schema_version"] = 1
+        self.pin_model()
+        self.verify()  # The fixture is valid again, so the rejections above were the bad field.
+
     def test_duplicate_json_and_non_finite_numbers(self):
         for value in (b'{"a":1,"a":2}', b'{"a":NaN}', b'{"a":Infinity}', b"[]"):
             with self.subTest(value=value), self.assertRaises(Rejected):
@@ -346,6 +368,7 @@ class DependencyGateTests(LocalFixture):
     def test_unapproved_receipt_wrong_python_and_missing_hash_refused(self):
         for override in ({"macos_hardware_smoke_passed": False},
                          {"python_version": "3.11.8"},
+                         {"schema_version": True}, {"schema_version": 1.0},
                          {"requirements_lock_sha256": "missing"},
                          {"wheel_sha256": {"mlx": "a" * 64}}):
             with self.subTest(override=override), self.assertRaises(Rejected):

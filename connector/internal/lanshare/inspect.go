@@ -173,8 +173,18 @@ func DestinationURL(host, username, share string) (string, error) {
 			return "", fmt.Errorf("lanshare: %q is not valid in a destination URL", r)
 		}
 	}
+	// '@' is allowed above only for an account name such as user@example.com. In
+	// the host it would turn everything before it into a username and send the
+	// other Mac's backups to whatever follows, so "nas@elsewhere" is refused
+	// rather than printed as a destination nobody asked for.
+	if strings.Contains(host, "@") {
+		return "", fmt.Errorf("lanshare: %q is not valid in a destination host name", '@')
+	}
 	if username == "" {
 		return "smb://" + host + "/" + share, nil
 	}
+	// The '@' that ends the userinfo must be the only literal one in the URL, so
+	// one inside the account name is percent-encoded (RFC 3986 section 3.2.1).
+	username = strings.ReplaceAll(username, "@", "%40")
 	return "smb://" + username + "@" + host + "/" + share, nil
 }

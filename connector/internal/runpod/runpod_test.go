@@ -407,3 +407,40 @@ func TestErrorMessageStripsControlCharacters(t *testing.T) {
 		}
 	}
 }
+
+// The template request is the only one that carries the Hugging Face token. A reply that rejects the template
+// and quotes it back must not put the token in the error the owner sees.
+func TestRejectedTemplateHidesTheHuggingFaceToken(t *testing.T) {
+	const hfToken = "hf_SECRETSECRETSECRET5678"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		var sent struct {
+			Env map[string]string `json:"env"`
+		}
+		_ = json.Unmarshal(body, &sent)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": "invalid env: HF_TOKEN=" + sent.Env["HF_TOKEN"] + " for key " + testKey})
+	}))
+	defer srv.Close()
+	c := &Client{Base: srv.URL, Key: testKey}
+
+	spec := standard()
+	spec.HFToken = hfToken
+	_, err := c.Provision(context.Background(), spec)
+	if err == nil {
+		t.Fatal("want an error")
+	}
+	if strings.Contains(err.Error(), hfToken) || strings.Contains(err.Error(), testKey) {
+		t.Fatalf("a secret leaked into the error: %v", err)
+	}
+	if want := "RunPod returned 400: invalid env: HF_TOKEN=[redacted] for key [redacted]"; !strings.HasSuffix(err.Error(), want) {
+		t.Fatalf("error = %q, want it to end %q", err, want)
+	}
+
+	// Without a token there is nothing extra to cut out, and the message must come through unmangled.
+	_, err = c.Provision(context.Background(), standard())
+	if want := "RunPod returned 400: invalid env: HF_TOKEN= for key [redacted]"; err == nil || !strings.HasSuffix(err.Error(), want) {
+		t.Fatalf("error = %v, want it to end %q", err, want)
+	}
+}

@@ -193,8 +193,9 @@ func (c *Client) client() *http.Client {
 	return &http.Client{Timeout: 30 * time.Second}
 }
 
-// do sends one request. out, when not nil, receives the decoded JSON body.
-func (c *Client) do(ctx context.Context, method, path string, body, out any) error {
+// do sends one request. out, when not nil, receives the decoded JSON body. secrets are values the request body
+// carries besides the API key; like the key, they are cut out of the message of a failed call.
+func (c *Client) do(ctx context.Context, method, path string, body, out any, secrets ...string) error {
 	if strings.TrimSpace(c.Key) == "" {
 		return errors.New("save your RunPod API key first")
 	}
@@ -227,8 +228,16 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, maxBody))
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		// A reply that echoes the key (it should not) must not carry it into an error shown to the owner.
-		return &Error{Status: resp.StatusCode, Message: strings.ReplaceAll(errorMessage(raw), c.Key, "[redacted]")}
+		// A reply that echoes the key (it should not) must not carry it into an error shown to the owner. A
+		// validation error that quotes the rejected request is likelier, and that is how a secret in the body
+		// would come back.
+		msg := errorMessage(raw)
+		for _, secret := range append([]string{c.Key}, secrets...) {
+			if secret != "" {
+				msg = strings.ReplaceAll(msg, secret, "[redacted]")
+			}
+		}
+		return &Error{Status: resp.StatusCode, Message: msg}
 	}
 	if out != nil && len(bytes.TrimSpace(raw)) > 0 {
 		if err := json.Unmarshal(raw, out); err != nil {
@@ -345,7 +354,7 @@ func (c *Client) Provision(ctx context.Context, s Spec) (Result, error) {
 
 	var tpl idReply
 	if err := c.do(ctx, http.MethodPost, "/templates", templateBody{Name: name, ImageName: s.Image, IsServerless: true,
-		Category: "NVIDIA", ContainerDiskGB: s.DiskGB, Env: env}, &tpl); err != nil {
+		Category: "NVIDIA", ContainerDiskGB: s.DiskGB, Env: env}, &tpl, s.HFToken); err != nil {
 		return Result{}, fmt.Errorf("creating the worker template: %w", err)
 	}
 	if !ValidID(tpl.ID) {

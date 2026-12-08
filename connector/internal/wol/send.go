@@ -29,7 +29,9 @@ type Skipped struct {
 	Reason    string `json:"reason"`
 }
 
-// Report describes everything one Send did, for diagnostics.
+// Report describes everything one Send did, for diagnostics. SendDetailed never leaves
+// Attempts or Skipped nil, so `nexal wake --mac` prints them as JSON arrays ([] when
+// empty) rather than null, which a reader expecting a list would have to special-case.
 type Report struct {
 	MACs     []string  `json:"macs"`
 	Attempts []Attempt `json:"attempts"`
@@ -92,7 +94,7 @@ var limitedBroadcast = netip.AddrFrom4([4]byte{255, 255, 255, 255})
 // 255.255.255.255. With bindPerInterface each interface uses its own socket so the
 // packet is sent from, and out of, that interface; the report says which.
 func SendDetailed(macs []net.HardwareAddr) (Report, error) {
-	var rep Report
+	rep := Report{Attempts: []Attempt{}, Skipped: []Skipped{}}
 	if len(macs) == 0 || len(macs) > MaxMACs {
 		return rep, fmt.Errorf("wake needs 1 to %d MAC addresses", MaxMACs)
 	}

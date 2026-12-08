@@ -211,11 +211,17 @@ provider supplies runtime evidence.
   `nexal wake --mac aa:bb:cc:dd:ee:ff` sends the magic packet FROM THIS MAC,
   immediately, without the coordinator or any credential (works unenrolled): UDP
   port 9 to the directed broadcast of every up, non-loopback, non-virtual IPv4
-  interface plus `255.255.255.255`. It prints `{"sent":true,"interfaces":<n>}`,
+  interface plus `255.255.255.255`. It prints
+  `{"sent":true,"interfaces":<n>,"attempts":[…],"skipped":[…]}`,
   where `n` counts interfaces a directed broadcast went out on (0 means only the
-  limited broadcast was sent). MACs must be six hex octets with `:` or `-`
+  limited broadcast was sent). `attempts` lists each send as
+  `{interface,source,destination,bound,packets,limited,error?}` and `skipped`
+  lists each unused interface as `{interface,address,reason}`; both are always
+  arrays (`[]` when empty, never `null`). When nothing could be sent it prints
+  `{"sent":false,"attempts":[…],"skipped":[…]}` on stdout before the usual
+  error on stderr. MACs must be six hex octets with `:` or `-`
   throughout; group (multicast/broadcast) and all-zero addresses are refused.
-  Exactly one of `--host` / `--mac` is required. Neither form takes the
+  Exactly one of `--host` / `--tunnel` / `--mac` is required. Neither form takes the
   configuration lock, so both work while `nexal run` is up. The native app maps
   `.wake(hostId:)` to `["wake","--host",id]`.
 - `nexal tunnel-check` verifies the configured binary digest/configuration and reports

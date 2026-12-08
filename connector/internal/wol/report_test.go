@@ -2,8 +2,10 @@ package wol
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"net"
+	"net/netip"
 	"sort"
 	"testing"
 )
@@ -110,4 +112,35 @@ func TestParseOversizedInput(t *testing.T) {
 	if got := ParseHardwarePorts(big); got != nil {
 		t.Fatalf("ParseHardwarePorts(oversized) = %v, want nil", got)
 	}
+}
+
+// `nexal wake --mac` prints the report's attempts and skipped lists verbatim, so
+// an empty one must encode as [] rather than null.
+func TestSendDetailedReportListsAreNeverNull(t *testing.T) {
+	mac, _ := ParseMAC("3c:22:fb:01:02:03")
+	check := func(t *testing.T, rep Report) {
+		t.Helper()
+		for name, v := range map[string]any{"attempts": rep.Attempts, "skipped": rep.Skipped} {
+			b, err := json.Marshal(v)
+			if err != nil || bytes.HasPrefix(b, []byte("null")) {
+				t.Errorf("%s encodes as %s (err %v); want a JSON array", name, b, err)
+			}
+		}
+	}
+	t.Run("sent with nothing skipped", func(t *testing.T) {
+		withFakes(t, []ifaceV4{{Name: "en0", Flags: net.FlagUp | net.FlagBroadcast,
+			Prefix: netip.MustParsePrefix("192.168.1.23/24")}}, nil, &fakeUDP{})
+		rep, err := SendDetailed([]net.HardwareAddr{mac})
+		if err != nil || len(rep.Skipped) != 0 || len(rep.Attempts) == 0 {
+			t.Fatalf("SendDetailed = %+v, %v; want attempts and no skipped interface", rep, err)
+		}
+		check(t, rep)
+	})
+	t.Run("refused before any interface is read", func(t *testing.T) {
+		rep, err := SendDetailed(nil)
+		if err == nil {
+			t.Fatal("SendDetailed(nil) succeeded")
+		}
+		check(t, rep)
+	})
 }

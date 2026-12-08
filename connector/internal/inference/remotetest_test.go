@@ -16,7 +16,9 @@ func TestValidateRemoteEndpoint(t *testing.T) {
 			t.Errorf("%s: %v", ok, err)
 		}
 	}
-	for _, bad := range []string{"https://100.86.1.2/v1", "http://example.com/v1", "http://8.8.8.8/v1", "http://u:p@100.86.1.2/v1", "http://100.86.1.2/v1?x=1"} {
+	for _, bad := range []string{"https://100.86.1.2/v1", "http://example.com/v1", "http://8.8.8.8/v1", "http://u:p@100.86.1.2/v1", "http://100.86.1.2/v1?x=1",
+		// A bare "?" carries no query text, yet it would be glued in front of every path the test appends.
+		"http://100.86.1.2:8080/v1?", "http://127.0.0.1:8080?"} {
 		if _, err := ValidateRemoteEndpoint(bad); err == nil {
 			t.Errorf("%s accepted", bad)
 		}

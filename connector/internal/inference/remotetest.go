@@ -32,7 +32,9 @@ type RemoteTestResult struct {
 // so the test can never be pointed at an arbitrary host.
 func ValidateRemoteEndpoint(raw string) (*url.URL, error) {
 	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "http" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+	// ForceQuery is a bare trailing "?": no query text, but u.String() keeps it, so "/models" and
+	// "/chat/completions" would be appended to the query instead of the path and the server would answer 404.
+	if err != nil || u.Scheme != "http" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
 		return nil, errors.New("endpoint must look like http://<neXal address>:8001/v1")
 	}
 	ip := net.ParseIP(u.Hostname())

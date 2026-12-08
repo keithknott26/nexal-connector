@@ -336,13 +336,25 @@ func penalty(m [][]bool) int {
 			}
 		}
 	}
-	percent := dark * 100 / (size * size)
-	deviation := percent - 50
+	score += balancePenalty(dark, size*size)
+	return score
+}
+
+// balancePenalty is rule 4: ten points for every WHOLE five percent by which
+// the dark proportion departs from 50%, in either direction.
+//
+// The deviation is taken from the exact counts, never from a percentage that
+// was truncated first. Truncating 45.5% to 45 and then measuring from 50 turns
+// a 4.5-point deviation into 5 and charges a step that was not reached, and it
+// does so on the light side only, since 54.5% truncates to a deviation of 4.
+// That biased mask selection against symbols a little under half dark.
+// |dark/total - 1/2| in units of 5% is |2*dark - total| * 10 / total.
+func balancePenalty(dark, total int) int {
+	deviation := 2*dark - total
 	if deviation < 0 {
 		deviation = -deviation
 	}
-	score += deviation / 5 * 10
-	return score
+	return deviation * 10 / total * 10
 }
 
 func row(m [][]bool, i int) []bool { return m[i] }

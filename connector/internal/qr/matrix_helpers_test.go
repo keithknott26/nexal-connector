@@ -24,9 +24,34 @@ func TestPenaltyHandComputedMatrices(t *testing.T) {
 		t.Errorf("all-light penalty = %d, want %d", got, want)
 	}
 	// Checkerboard: no run of 5, no uniform 2x2 block, no finder-like ratio,
-	// and 221/441 dark rounds down to 50%, so nothing is charged at all.
+	// and 221/441 dark is within 5% of half, so nothing is charged at all.
 	if got := penalty(filledMatrix(size, func(r, c int) bool { return (r+c)%2 == 0 })); got != 0 {
 		t.Errorf("checkerboard penalty = %d, want 0", got)
+	}
+}
+
+// TestBalancePenaltyStepsAreSymmetric pins rule 4 on a version 1 symbol's 441
+// modules. A step is charged only once a WHOLE five percent of deviation is
+// reached, and equally on the light and the dark side: 199 dark (45.1%) and
+// 242 dark (54.9%) are both inside the free band. Measuring from a truncated
+// percentage used to charge the light side a step early.
+func TestBalancePenaltyStepsAreSymmetric(t *testing.T) {
+	const total = 441
+	cases := []struct{ dark, want int }{
+		{0, 100}, {total, 100},
+		{220, 0}, {221, 0},
+		{199, 0}, {242, 0}, // 45.1% and 54.9%: under one step either way
+		{198, 10}, {243, 10}, // 44.9% and 55.1%: just past it
+		{177, 10}, {264, 10}, // 40.1% and 59.9%
+		{176, 20}, {265, 20}, // 39.9% and 60.1%
+	}
+	for _, tc := range cases {
+		if got := balancePenalty(tc.dark, total); got != tc.want {
+			t.Errorf("balancePenalty(%d, %d) = %d, want %d", tc.dark, total, got, tc.want)
+		}
+		if mirror := balancePenalty(total-tc.dark, total); mirror != balancePenalty(tc.dark, total) {
+			t.Errorf("balancePenalty is not symmetric at %d dark: %d vs %d", tc.dark, balancePenalty(tc.dark, total), mirror)
+		}
 	}
 }
 

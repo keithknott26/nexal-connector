@@ -149,3 +149,37 @@ func TestDiagnosticsBundleWritesOwnerOnlyFile(t *testing.T) {
 		t.Fatalf("unwritable bundle error = %v", err)
 	}
 }
+
+// Saving a bundle over an existing file must not inherit that file's wider
+// permissions: the bundle carries log tails, and CLI-CONTRACT.md promises 0600.
+func TestDiagnosticsBundleTightensExistingFile(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	cfg := filepath.Join(home, "config.json")
+	out := filepath.Join(t.TempDir(), "bundle.txt")
+	stale := strings.Repeat("stale bundle from an earlier save\n", 4096)
+	if err := os.WriteFile(out, []byte(stale), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Chmod, not the WriteFile mode, so the test does not depend on the umask.
+	if err := os.Chmod(out, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := diagnosticsCommand(context.Background(), []string{"--bundle", out, "--config", cfg}); err != nil {
+		t.Fatalf("bundle command failed: %v", err)
+	}
+	info, err := os.Stat(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if perm := info.Mode().Perm(); perm != 0o600 {
+		t.Fatalf("bundle permissions over an existing file = %o, want 600", perm)
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(data), "neXal connector diagnostics bundle") || strings.Contains(string(data), "stale bundle") {
+		t.Fatalf("existing file was not replaced by the bundle: %.80q", data)
+	}
+}

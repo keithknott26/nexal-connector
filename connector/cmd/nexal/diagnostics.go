@@ -55,13 +55,34 @@ func diagnosticsCommand(ctx context.Context, args []string) error {
 			return errors.New("--bundle must be an absolute path")
 		}
 		text := buildDiagnosticsBundle(ctx, *path, liveBundleSources(*path))
-		if err := os.WriteFile(*bundle, []byte(text), 0o600); err != nil {
+		if err := writeOwnerOnly(*bundle, []byte(text)); err != nil {
 			return errors.New("cannot write the diagnostics bundle")
 		}
 		state["bundle"] = *bundle
 		state["bundleBytes"] = len(text)
 	}
 	return emit(state)
+}
+
+// writeOwnerOnly writes data to path and leaves the file 0600 whether or not it
+// already existed. os.WriteFile applies its mode only when it creates the file,
+// so a bundle saved over an earlier, group- or world-readable file of the same
+// name would keep that file's permissions. The mode is tightened before the
+// first byte is written, so the logs are never in a file others can open.
+func writeOwnerOnly(path string, data []byte) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := f.Chmod(0o600); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 func diagnosticsState(configPath string) map[string]any {

@@ -44,6 +44,16 @@ func ValidateKey(key string) error {
 	case strings.Contains(key, `\`):
 		return errors.New(`drive: key must not contain '\'`)
 	}
+	// A key travels in a URL path and comes back in the JSON ledger, and neither
+	// can carry bytes that are not UTF-8: the coordinator would refuse the name
+	// after the upload, or store it under a repaired spelling. The object is
+	// sealed with the exact key bytes as associated data, so a repaired name is
+	// one the listing reports and that can never open the object again. The
+	// control-character loop below cannot catch this -- ranging over a string
+	// turns each bad byte into U+FFFD, which is printable.
+	if !utf8.ValidString(key) {
+		return errors.New("drive: key must be valid UTF-8")
+	}
 	for _, segment := range strings.Split(key, "/") {
 		if segment == "." || segment == ".." {
 			return errors.New("drive: key must not contain a '.' or '..' segment")

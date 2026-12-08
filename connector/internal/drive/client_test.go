@@ -353,6 +353,12 @@ func TestValidateKeyAcceptsAndRejects(t *testing.T) {
 		"newline":          "a\nb",
 		"nul":              "a\x00b",
 		"delete":           "a\x7fb",
+		// Not UTF-8: a lone continuation byte, a truncated sequence, an
+		// overlong encoding of '/', and a CESU-8 surrogate half.
+		"stray byte":         "a\xffb",
+		"truncated sequence": "caf\xc3",
+		"overlong slash":     "a\xc0\xafb",
+		"surrogate half":     "a\xed\xa0\x80b",
 	}
 	for name, key := range invalid {
 		if err := ValidateKey(key); err == nil {

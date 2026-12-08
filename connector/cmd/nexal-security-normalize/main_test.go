@@ -93,14 +93,38 @@ func TestCLI(t *testing.T) {
 	})
 	t.Run("invalid source-id is rejected without echoing it", func(t *testing.T) {
 		out, errOut, code := run(t, bin, alert+"\n", "-source-id", "../secret/path", "-rules-version", "public_1")
-		if code != 1 || out != "" || strings.Contains(errOut, "secret") {
+		if code != 2 || out != "" || strings.Contains(errOut, "secret") {
 			t.Fatalf("exit %d stdout %q stderr %q", code, out, errOut)
 		}
 	})
 	t.Run("invalid rules-version is rejected without echoing it", func(t *testing.T) {
 		out, errOut, code := run(t, bin, alert+"\n", "-source-id", "capture_1", "-rules-version", "bad version!")
-		if code != 1 || out != "" || strings.Contains(errOut, "bad version") {
+		if code != 2 || out != "" || strings.Contains(errOut, "bad version") {
 			t.Fatalf("exit %d stdout %q stderr %q", code, out, errOut)
+		}
+	})
+	// The ruleset version only labels alerts, so a capture without one used to
+	// exit 0 under a version no event could carry -- and an empty capture did the
+	// same for a bad source-id. A bad invocation must fail whatever the input.
+	t.Run("invalid flags are rejected even when no alert is read", func(t *testing.T) {
+		for _, stdin := range []string{"", `{"event_type":"dns"}` + "\n"} {
+			for _, args := range [][]string{
+				{"-source-id", "../secret/path", "-rules-version", "public_1"},
+				{"-source-id", "capture_1", "-rules-version", "bad version!"},
+				{"-source-id", "capture_1", "-rules-version", strings.Repeat("v", 41)},
+				{"-source-id", strings.Repeat("c", 81), "-rules-version", "public_1"},
+			} {
+				out, errOut, code := run(t, bin, stdin, args...)
+				if code != 2 || out != "" || strings.Contains(errOut, "secret") || strings.Contains(errOut, "bad version") {
+					t.Fatalf("args %q stdin %q: exit %d stdout %q stderr %q", args, stdin, code, out, errOut)
+				}
+			}
+		}
+	})
+	t.Run("longest valid flags are accepted", func(t *testing.T) {
+		out, _, code := run(t, bin, alert+"\n", "-source-id", strings.Repeat("c", 80), "-rules-version", strings.Repeat("v", 40))
+		if code != 0 || !strings.Contains(out, "suricata_2001") {
+			t.Fatalf("exit %d stdout %q", code, out)
 		}
 	})
 	t.Run("events before a bad line are still emitted", func(t *testing.T) {

@@ -19,6 +19,14 @@ func main() {
 		fmt.Fprintln(os.Stderr, "source-id and rules-version required; read EVE JSONL from stdin")
 		os.Exit(2)
 	}
+	// Checked before any input is read. NormalizeEVE would refuse these too, but
+	// only once it met an alert: a capture with no alerts exited 0 under an
+	// unusable ruleset version, and the same invocation then failed on the first
+	// capture that had one, blaming the event's line. The values are not echoed.
+	if cybersecurity.ValidateEVESource(*source, *rules) != nil {
+		fmt.Fprintln(os.Stderr, "source-id and rules-version must be letters/digits/_/- (at most 80 and 40 characters)")
+		os.Exit(2)
+	}
 	scanner := bufio.NewScanner(os.Stdin)
 	scanner.Buffer(make([]byte, 4096), cybersecurity.MaxEVEBytes+1)
 	out := json.NewEncoder(os.Stdout)

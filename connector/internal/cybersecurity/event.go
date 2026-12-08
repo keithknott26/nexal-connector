@@ -67,11 +67,25 @@ func (e Event) Validate(now time.Time) error {
 	return nil
 }
 
+// ValidateEVESource reports whether a capture ID and ruleset version can label
+// an event at all. NormalizeEVE only reaches the ruleset version when a line is
+// an alert, so a caller that wants to refuse a bad invocation before reading a
+// capture -- rather than at its first alert, or never for a quiet one -- checks
+// here first. The bounds are the ones Event.Validate puts on the fields these
+// become: the event ID's digest source and DetectorVersion.
+func ValidateEVESource(sourceID, rulesVersion string) error {
+	if !identifier.MatchString(sourceID) || len(sourceID) > 80 ||
+		!identifier.MatchString(rulesVersion) || len(rulesVersion) > 40 {
+		return errors.New("invalid EVE source")
+	}
+	return nil
+}
+
 // NormalizeEVE retains no packet, IP, path, signature text, hostname, or flow ID.
 // sourceID must be a persisted opaque capture UUID, never a path; offset is the
 // persisted line number. Their digest gives stable retry IDs within that capture.
 func NormalizeEVE(line []byte, sourceID string, offset uint64, rulesVersion string, now time.Time) (*Event, error) {
-	if len(line) > MaxEVEBytes || !identifier.MatchString(sourceID) || len(sourceID) > 80 || offset == 0 {
+	if len(line) > MaxEVEBytes || ValidateEVESource(sourceID, rulesVersion) != nil || offset == 0 {
 		return nil, errors.New("invalid EVE input")
 	}
 	var input struct {

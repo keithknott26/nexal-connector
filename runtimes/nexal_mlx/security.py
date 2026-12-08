@@ -106,7 +106,12 @@ def verify_model(directory: str, expected_manifest_sha256: str) -> dict:
     root = absolute_local(directory)
     if not root.is_dir() or root.stat().st_mode & 0o022:
         raise Rejected("model directory must be owner-controlled")
-    if not SHA256.fullmatch(expected_manifest_sha256):
+    # Every value below arrives as parsed JSON, so its type is unproven. Each is
+    # checked to be a string before it meets a regex or a set/dict membership
+    # test: a list or object there raises TypeError (unhashable, or "expected
+    # string"), which would leave as an unexplained runtime failure instead of
+    # the rejection it is.
+    if not isinstance(expected_manifest_sha256, str) or not SHA256.fullmatch(expected_manifest_sha256):
         raise Rejected("a pinned model manifest SHA-256 is required")
     manifest_data = read_regular(root / "nexal-model-manifest.json", MAX_JSON)
     if digest(manifest_data) != expected_manifest_sha256:
@@ -114,7 +119,8 @@ def verify_model(directory: str, expected_manifest_sha256: str) -> dict:
     manifest = strict_json(manifest_data)
     exact_keys(manifest, {"schema_version", "model_id", "revision", "license",
                           "model_type", "files", "memory"})
-    if manifest["schema_version"] != 1 or manifest["model_type"] not in TOKENIZERS:
+    if (manifest["schema_version"] != 1 or not isinstance(manifest["model_type"], str)
+            or manifest["model_type"] not in TOKENIZERS):
         raise Rejected("only schema 1 and reviewed built-in architectures are approved")
     if not isinstance(manifest["revision"], str) or not re.fullmatch(
         r"[0-9a-f]{40,64}", manifest["revision"]
@@ -161,12 +167,14 @@ def verify_model(directory: str, expected_manifest_sha256: str) -> dict:
             check_metadata(metadata)
             if name == "config.json":
                 validate_config(manifest["model_type"], metadata)
-            if name == "tokenizer_config.json" and metadata.get("tokenizer_class") not in TOKENIZERS[manifest["model_type"]]:
-                raise Rejected("tokenizer implementation is not approved")
+            if name == "tokenizer_config.json":
+                tokenizer_class = metadata.get("tokenizer_class")
+                if not isinstance(tokenizer_class, str) or tokenizer_class not in TOKENIZERS[manifest["model_type"]]:
+                    raise Rejected("tokenizer implementation is not approved")
             if name == "model.safetensors.index.json":
                 weight_map = metadata.get("weight_map", {})
                 if not isinstance(weight_map, dict) or not weight_map or any(
-                    target not in files or not WEIGHT.fullmatch(target)
+                    not isinstance(target, str) or target not in files or not WEIGHT.fullmatch(target)
                     for target in weight_map.values()
                 ):
                     raise Rejected("weight index references an unpinned file")

@@ -137,6 +137,49 @@ class SecurityTests(LocalFixture):
         with self.assertRaises(Rejected):
             self.verify()
 
+    def test_wrongly_typed_fields_are_rejected_not_crashed_on(self):
+        # A list or object where a string belongs used to raise TypeError out of a
+        # set/dict membership test or a regex, which the CLI reports as an
+        # unexplained RUNTIME_FAILED rather than the RUNTIME_REJECTED it is.
+        for value in (["PreTrainedTokenizerFast"], {"PreTrainedTokenizerFast": 1}, 5, None):
+            with self.subTest(tokenizer_class=value):
+                self.files["tokenizer_config.json"] = json.dumps({"tokenizer_class": value}).encode()
+                self.pin_model()
+                with self.assertRaises(Rejected):
+                    self.verify()
+        self.files["tokenizer_config.json"] = b'{"tokenizer_class":"PreTrainedTokenizerFast"}'
+        for value in (["model.safetensors"], {"model.safetensors": 1}, 5, None):
+            with self.subTest(weight_map_target=value):
+                self.files["model.safetensors.index.json"] = json.dumps({"weight_map": {"x": value}}).encode()
+                self.pin_model()
+                with self.assertRaises(Rejected):
+                    self.verify()
+        del self.files["model.safetensors.index.json"]
+        (self.model / "model.safetensors.index.json").unlink()
+        for value in (["llama"], {"llama": 1}, 5, None):
+            with self.subTest(model_type=value):
+                self.manifest["model_type"] = value
+                self.pin_model()
+                with self.assertRaises(Rejected):
+                    self.verify()
+        self.manifest["model_type"] = "llama"
+        self.pin_model()
+        for value in (5, None, [self.model_hash], {self.model_hash: 1}):
+            with self.subTest(manifest_sha256=value), self.assertRaises(Rejected):
+                verify_model(str(self.model), value)
+        self.verify()  # The fixture is valid again, so the rejections above were the bad field.
+
+    def test_cli_reports_wrongly_typed_manifest_digest_as_a_rejection(self):
+        config = self.jsonfile("config.json", {
+            "schema_version": 1, "model_directory": str(self.model),
+            "model_manifest_sha256": [self.model_hash], "dependency_receipt": "/invalid",
+            "dependency_receipt_sha256": "0" * 64,
+        })
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors):
+            self.assertEqual(cli.main(["verify-model", "--config", config]), 2)
+        self.assertEqual(json.loads(errors.getvalue())["error"]["code"], "RUNTIME_REJECTED")
+
     def test_duplicate_json_and_non_finite_numbers(self):
         for value in (b'{"a":1,"a":2}', b'{"a":NaN}', b'{"a":Infinity}', b"[]"):
             with self.subTest(value=value), self.assertRaises(Rejected):

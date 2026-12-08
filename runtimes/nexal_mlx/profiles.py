@@ -15,6 +15,23 @@ CHAT_TOKENS = {
 STOP_TOKENS = {"qwen3": ("<|im_end|>",), "phi3": ("<|end|>", "<|endoftext|>")}
 
 
+def positive_finite(value):
+    """True only for a JSON number that is a usable positive finite float.
+
+    JSON integers have no size limit, and math.isfinite() converts its argument
+    to a float first, so a config carrying a 400-digit integer raised
+    OverflowError there. That left as an unexplained runtime failure instead of
+    the rejection it is. A number no float can hold is refused like any other
+    unusable value.
+    """
+    if type(value) not in (float, int):
+        return False
+    try:
+        return math.isfinite(value) and value > 0
+    except OverflowError:
+        return False
+
+
 def validate_config(model_type, config):
     if config.get("model_type") != model_type:
         raise Rejected("configuration architecture differs from approved manifest")
@@ -39,7 +56,7 @@ def validate_config(model_type, config):
     integer(config.get("max_position_embeddings"), 4608, 1_000_000)
     for field in ("rms_norm_eps", "rope_theta"):
         v = config.get(field)
-        if type(v) not in (float, int) or not math.isfinite(v) or v <= 0:
+        if not positive_finite(v):
             raise Rejected("invalid normalization or rotary configuration")
     if model_type == "qwen3":
         integer(config.get("head_dim"), 2, 1024)
@@ -64,7 +81,7 @@ def validate_config(model_type, config):
             for key in ("short_factor", "long_factor"):
                 values = rope[key]
                 if not isinstance(values, list) or len(values) != int(dims) // 2 or any(
-                    type(v) not in (float, int) or not math.isfinite(v) or v <= 0 for v in values
+                    not positive_finite(v) for v in values
                 ):
                     raise Rejected("invalid Phi longrope factors")
 

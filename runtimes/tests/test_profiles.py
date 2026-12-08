@@ -57,6 +57,21 @@ class ProfileTests(LocalFixture):
             with self.subTest(extra=extra),self.assertRaises(Rejected):
                 c=tiny_config('phi3');c.update(extra);validate_config('phi3',c)
 
+    def test_number_too_large_for_a_float_is_rejected_not_a_crash(self):
+        # JSON integers are unbounded; math.isfinite() raised OverflowError on one.
+        huge = 10 ** 400
+        for kind in ('qwen3', 'phi3'):
+            for extra in ({'rope_theta': huge}, {'rms_norm_eps': huge}):
+                with self.subTest(kind=kind, extra=list(extra)), self.assertRaises(Rejected):
+                    c = tiny_config(kind); c.update(extra); validate_config(kind, c)
+        for key in ('short_factor', 'long_factor'):
+            with self.subTest(key=key), self.assertRaises(Rejected):
+                c = tiny_config('phi3'); c['rope_scaling'][key] = [huge] * 6
+                validate_config('phi3', c)
+        for kind in ('qwen3', 'phi3'):
+            c = tiny_config(kind); c['rope_theta'] = 10000  # A plain integer stays valid.
+            validate_config(kind, c)
+
     def test_chat_formats_and_role_delimiter_injection(self):
         self.assertEqual(format_prompt('phi3','question'),'<|user|>question<|end|><|assistant|>')
         self.assertTrue(format_prompt('qwen3','question').endswith('<think>\n\n</think>\n\n'))

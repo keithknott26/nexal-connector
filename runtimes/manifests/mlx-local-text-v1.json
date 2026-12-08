@@ -30,7 +30,7 @@
     "nexal_mlx/__init__.py": "ffe0c5f57543c11a1738dfe757534171d0a238a579802d36f951f388f152fecb",
     "nexal_mlx/__main__.py": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
     "nexal_mlx/cli.py": "f465347cc8a76078768ad0bc1ecfc3deb550e3f649c75a9a1a64a4f8669df72b",
-    "nexal_mlx/profiles.py": "14f4917670a36a3c6c0cf089ca8b1c5f9087264deb5bc1909173e520dda22105",
+    "nexal_mlx/profiles.py": "a0da03b31301524787c8a35e461a84eac1bbe42aa57a1e80d1db896772f9884b",
     "nexal_mlx/ring.py": "6b0051759e1cdee5fe5e14a667093512801ba8469a94ca31ed57e764a752072e",
     "nexal_mlx/runtime.py": "fd8ccfddade886b5b0fafd2b09b905a75aaa25aa6d8d9133e12c737c2836f625",
     "nexal_mlx/security.py": "fe5b2d622beb64468b35a7767cf90547f310806a54fd8a6a3180b319ce5f635b",

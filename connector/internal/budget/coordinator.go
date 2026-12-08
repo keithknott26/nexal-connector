@@ -41,6 +41,8 @@ const (
 	maxResponseBytes = 64 * 1024
 )
 
+var errRedirectRefused = errors.New("coordinator bandwidth endpoint redirects are refused")
+
 // HTTPCoordinator talks to the coordinator's host-scoped bandwidth routes using the
 // host's own enrollment token.
 type HTTPCoordinator struct {
@@ -73,6 +75,13 @@ func NewHTTPCoordinator(base, hostID, token string, dev bool) (*HTTPCoordinator,
 			// TLS 1.3 minimum, matching the connector's other outbound client. A budget
 			// report carries a host token, so it gets the same floor as the job API.
 			Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}},
+			// Never follow a redirect, matching the job client. The origin above is the
+			// only one that was validated, and net/http would carry the host token to
+			// wherever a same-host redirect points, plaintext included. It also replays
+			// a 301/302/303 POST as a bodyless GET, whose answer is a perfectly good
+			// window: Report would return success for a report nobody recorded, which
+			// is the ambiguous-failure-as-success this transport exists to rule out.
+			CheckRedirect: func(*http.Request, []*http.Request) error { return errRedirectRefused },
 		},
 	}, nil
 }

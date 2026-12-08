@@ -3,6 +3,7 @@ package budget
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -219,5 +220,45 @@ func TestHTTPCoordinatorReportRejectsOutOfRangeIDsLocally(t *testing.T) {
 	}
 	if requests != 2 {
 		t.Fatalf("boundary ids produced %d requests, want 2", requests)
+	}
+}
+
+// A redirect must fail the call instead of being followed. net/http replays a
+// redirected POST as a bodyless GET, and the bandwidth GET answers with a valid
+// window, so following one would report success for bytes the coordinator never
+// recorded; it would also carry the host token to the redirect target.
+func TestHTTPCoordinatorRefusesRedirects(t *testing.T) {
+	for _, status := range []int{http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther,
+		http.StatusTemporaryRedirect, http.StatusPermanentRedirect} {
+		var followed []string
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/elsewhere" {
+				followed = append(followed, r.Method+" "+r.Header.Get("authorization"))
+				_, _ = w.Write([]byte(windowPayload))
+				return
+			}
+			http.Redirect(w, r, "/elsewhere", status)
+		}))
+		coordinator, err := NewHTTPCoordinator(server.URL, "host-1", "host_token_value", true)
+		if err != nil {
+			server.Close()
+			t.Fatalf("NewHTTPCoordinator: %v", err)
+		}
+		// Only the transport is swapped (the production one pins TLS 1.3, which a
+		// plaintext loopback server cannot speak), so the client under test keeps
+		// the redirect policy the constructor gave it.
+		coordinator.client.Transport = server.Client().Transport
+		_, reportErr := coordinator.Report(context.Background(), "report-identifier-1", 4096)
+		_, windowErr := coordinator.Window(context.Background())
+		server.Close()
+		if !errors.Is(reportErr, errRedirectRefused) {
+			t.Errorf("status %d: a redirected report must fail as a refused redirect, got %v", status, reportErr)
+		}
+		if !errors.Is(windowErr, errRedirectRefused) {
+			t.Errorf("status %d: a redirected window read must fail as a refused redirect, got %v", status, windowErr)
+		}
+		if len(followed) != 0 {
+			t.Errorf("status %d: the redirect was followed: %q", status, followed)
+		}
 	}
 }

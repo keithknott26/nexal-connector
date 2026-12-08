@@ -195,6 +195,9 @@ type Estimator struct {
 	// saturated records the most recent latency verdict so the reason surfaced
 	// in the UI (§26) says why the ceiling moved, not just that it did.
 	saturated bool
+	// verdictAt is when a sample last carried an RTT, i.e. when saturated and
+	// penalty were last judged. They expire with it (sampleMaxAge) like the rest.
+	verdictAt time.Time
 }
 
 // observation is a sample plus when it was taken, so stale evidence can expire.
@@ -251,7 +254,9 @@ func (e *Estimator) Observe(s Sample) error {
 	if len(e.samples) > sampleWindow {
 		e.samples = e.samples[len(e.samples)-sampleWindow:]
 	}
+	e.expireVerdictLocked(now)
 	if s.RTT > 0 {
+		e.verdictAt = now
 		// The baseline expires with the same age as the samples. Without this it is
 		// an all-time minimum: an owner who moves to a link with a longer path (a
 		// hotspot, a new ISP) would have every later sample read as saturation
@@ -277,6 +282,19 @@ func (e *Estimator) Observe(s Sample) error {
 	return nil
 }
 
+// expireVerdictLocked drops a latency verdict nothing has renewed for
+// sampleMaxAge. The backoff is evidence about one link, exactly like the samples
+// and the RTT baseline it was judged against. Without this it outlives both: a
+// host that saturated once and then went quiet, or whose later samples carry no
+// RTT (so nothing can ever recover the penalty), would keep the setup
+// measurement or the conservative default cut to a quarter indefinitely, and
+// keep telling the owner it had just backed off.
+func (e *Estimator) expireVerdictLocked(now time.Time) {
+	if (e.saturated || e.penalty < 1) && now.Sub(e.verdictAt) >= sampleMaxAge {
+		e.saturated, e.penalty = false, 1
+	}
+}
+
 // Estimate is the derived automatic ceiling plus the reason for it. Source and
 // Reason exist so §26's "a user can always see why" applies to bandwidth too,
 // and so a support conversation does not start with a mystery number.
@@ -295,9 +313,11 @@ type Estimate struct {
 func (e *Estimator) Estimate() Estimate {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	now := e.clock.Now()
+	e.expireVerdictLocked(now)
 	out := Estimate{Saturated: e.saturated}
 	fresh := make([]Sample, 0, len(e.samples))
-	cutoff := e.clock.Now().Add(-sampleMaxAge)
+	cutoff := now.Add(-sampleMaxAge)
 	for _, o := range e.samples {
 		if o.at.After(cutoff) {
 			fresh = append(fresh, o.sample)

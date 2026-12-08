@@ -275,6 +275,42 @@ func TestStalePassiveSamplesExpire(t *testing.T) {
 	}
 }
 
+// The saturation backoff is evidence about one link too. Once nothing has
+// renewed it for sampleMaxAge it must stop cutting the fallback limit and stop
+// being reported, including when later samples carry no RTT to recover it with.
+func TestStaleSaturationVerdictExpires(t *testing.T) {
+	clock := newFakeClock()
+	e, _ := NewEstimator(clock, nil)
+	if err := e.Observe(sample(1_000_000, 10*time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 50; i++ {
+		if err := e.Observe(sample(1_000_000, time.Second)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Just inside the window the verdict still stands.
+	clock.advance(sampleMaxAge - time.Minute)
+	if !e.Estimate().Saturated {
+		t.Fatal("a saturation verdict inside its lifetime was dropped")
+	}
+	clock.advance(2 * time.Minute)
+	got := e.Estimate()
+	if got.Saturated || got.Source != "conservative-default" || got.BytesPerSecond != ConservativeBytesPerSecond {
+		t.Fatalf("an expired saturation verdict still governs the fallback: %+v", got)
+	}
+	// RTT-less samples on the new link are judged on their own, unpenalised.
+	for i := 0; i < 4; i++ {
+		if err := e.Observe(sample(1_000_000, 0)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got = e.Estimate()
+	if want := uint64(1_000_000 * HeadroomFraction); got.Saturated || got.BytesPerSecond != want {
+		t.Fatalf("limit %d (saturated=%v) after the verdict expired, want the unpenalised %d", got.BytesPerSecond, got.Saturated, want)
+	}
+}
+
 // The derived value is clamped into the same bounds config.ResourcePolicy
 // validates, so a measurement can never produce a limit that fails to persist.
 func TestEstimateStaysInsidePolicyBounds(t *testing.T) {

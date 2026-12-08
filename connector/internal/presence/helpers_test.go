@@ -3,6 +3,7 @@ package presence
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -48,6 +49,35 @@ func TestCleanInfoKeepsValidUTF8WhenBoundCutsARune(t *testing.T) {
 	}
 	if want := "x" + strings.Repeat("€", (maxInfoText-1)/3); out.Name != want {
 		t.Fatalf("name = %q (%d bytes), want %d bytes", out.Name, len(out.Name), len(want))
+	}
+}
+
+// Every string field of sysinfo.Info arrives from another host, so every one
+// must be cleaned. Walking the struct by reflection means a field added later
+// cannot be left out of cleanInfo's list unnoticed, as Serial once was.
+func TestCleanInfoCoversEveryTextField(t *testing.T) {
+	var in sysinfo.Info
+	v := reflect.ValueOf(&in).Elem()
+	dirty := "a\x1b[31m\u009b" + strings.Repeat("b", maxInfoText+50)
+	texts := 0
+	for i := 0; i < v.NumField(); i++ {
+		if v.Field(i).Kind() == reflect.String {
+			v.Field(i).SetString(dirty)
+			texts++
+		}
+	}
+	if texts == 0 {
+		t.Fatal("sysinfo.Info has no string fields; this test no longer checks anything")
+	}
+	out := reflect.ValueOf(cleanInfo(in))
+	want := ("a[31m" + strings.Repeat("b", maxInfoText))[:maxInfoText]
+	for i := 0; i < out.NumField(); i++ {
+		if out.Field(i).Kind() != reflect.String {
+			continue
+		}
+		if got := out.Field(i).String(); got != want {
+			t.Errorf("%s was not cleaned: %d bytes, %q", out.Type().Field(i).Name, len(got), got)
+		}
 	}
 }
 

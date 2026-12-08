@@ -120,6 +120,14 @@ class Main(unittest.TestCase):
         self.assertIn("netbird down failed", out)
         self.assertIn("last_bounce", state)
 
+    def test_up_timing_out_still_starts_the_cooldown(self):
+        # Otherwise the state is never saved and every run bounces the mesh again, with no cooldown.
+        calls, out, state = self.run_main(fail=[(["netbird", "up"], subprocess.TimeoutExpired(["netbird", "up"], 120))])
+        self.assertEqual(calls[-2:], [["netbird", "down"], ["netbird", "up"]])
+        self.assertIn("netbird up failed", out)
+        self.assertIn("last_bounce", state)
+        self.assertEqual(state["peers"], {})
+
     def test_peer_named_by_a_public_key_with_a_slash_gets_an_evidence_file(self):
         calls, out, state = self.run_main(fqdn="", key="ab/cd+ef=")
         self.assertEqual(calls[-1], ["netbird", "up"])

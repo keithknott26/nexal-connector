@@ -135,7 +135,12 @@ def main():
                 subprocess.run(["netbird", "down"], timeout=60)
             except (OSError, subprocess.SubprocessError) as e:
                 print(f"netbird down failed: {e}")
-            subprocess.run(["netbird", "up"], timeout=120)
+            # A hung `up` must not escape either: the state would go unsaved, so the cooldown would never
+            # start and every run, 30 s apart, would take the mesh down again on the same stale history.
+            try:
+                subprocess.run(["netbird", "up"], timeout=120)
+            except (OSError, subprocess.SubprocessError) as e:
+                print(f"netbird up failed: {e}")
             state["last_bounce"] = now
             state["peers"] = {}  # counters restart with the new sessions
     elif found:

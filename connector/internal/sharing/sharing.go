@@ -179,7 +179,7 @@ var (
 // Status reports which of the three services are listening right now, keyed by
 // service identifier. All three keys are always present. It changes nothing and
 // spawns nothing. The error is non-nil only when ctx ended before every probe
-// had run, in which case the map is nil: a partial reading must not be
+// had finished, in which case the map is nil: a partial reading must not be
 // mistaken for "these services are off".
 func Status(ctx context.Context) (map[string]bool, error) {
 	out := make(map[string]bool, 3)
@@ -187,7 +187,18 @@ func Status(ctx context.Context) (map[string]bool, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		out[service] = listening(ctx, port(service))
+		on := listening(ctx, port(service))
+		if !on {
+			// A probe cut short by ctx fails exactly like a refused connect, so
+			// "not listening" is only believed when ctx is still live. Without
+			// this, a cancellation during the LAST probe returned a full map
+			// that reported a running service as off. An answered probe is
+			// kept either way: the connect succeeded, so the service is on.
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
+		out[service] = on
 	}
 	return out, nil
 }

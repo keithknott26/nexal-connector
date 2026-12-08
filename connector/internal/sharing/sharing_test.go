@@ -100,6 +100,48 @@ func TestStatusReportsNoMapWhenTheContextEnded(t *testing.T) {
 	}
 }
 
+// A probe interrupted by the context fails the same way a refused connect
+// does. When that happened on the last service there was no later ctx check,
+// so Status returned a complete map claiming the service was off.
+func TestStatusReportsNoMapWhenTheContextEndsDuringTheLastProbe(t *testing.T) {
+	install(t, &stub{uid: 0, goos: "darwin"})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	services := Services()
+	last := port(services[len(services)-1])
+	listening = func(_ context.Context, tcpPort string) bool {
+		if tcpPort == last {
+			cancel() // the dial is abandoned mid-flight and reports false
+			return false
+		}
+		return true
+	}
+	state, err := Status(ctx)
+	if !errors.Is(err, context.Canceled) || state != nil {
+		t.Fatalf("Status cancelled during the last probe = %v, %v; want nil map and context.Canceled", state, err)
+	}
+}
+
+// A probe that answered is evidence the service is on even if ctx ends right
+// after it, so a late cancellation does not discard a complete, true reading.
+func TestStatusKeepsAnAnsweredLastProbeWhenTheContextEndsAfterIt(t *testing.T) {
+	install(t, &stub{uid: 0, goos: "darwin"})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	services := Services()
+	last := port(services[len(services)-1])
+	listening = func(_ context.Context, tcpPort string) bool {
+		if tcpPort == last {
+			cancel()
+		}
+		return true
+	}
+	state, err := Status(ctx)
+	if err != nil || len(state) != 3 || !state[services[len(services)-1]] {
+		t.Fatalf("Status = %v, %v; want all three services on and no error", state, err)
+	}
+}
+
 func TestEnableRefusesFileSharingBeforeTouchingAnything(t *testing.T) {
 	s := &stub{uid: 0, goos: "darwin"}
 	install(t, s)

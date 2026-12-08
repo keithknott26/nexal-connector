@@ -1,6 +1,7 @@
 package cybersecurity
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -179,6 +180,29 @@ func saveHoneypot(root *os.Root, state *HoneypotState) error {
 		return err
 	}
 	return root.Rename(name, "state.json")
+}
+
+// update applies change to the persisted state and writes it back only when
+// that altered something. Run calls this on every tick for as long as the agent
+// is up, honeypot enabled or not, and nearly every tick changes nothing: saving
+// regardless meant a synced rewrite of state.json every fifteen seconds on
+// every Mac, forever, for a feature that is off by default.
+func (h Honeypot) update(change func(*HoneypotState)) error {
+	return h.locked(func(root *os.Root, s *HoneypotState) error {
+		before, err := json.Marshal(s)
+		if err != nil {
+			return err
+		}
+		change(s)
+		after, err := json.Marshal(s)
+		if err != nil {
+			return err
+		}
+		if bytes.Equal(before, after) {
+			return nil
+		}
+		return saveHoneypot(root, s)
+	})
 }
 
 // Status returns the persisted state. Ports are listed (not listening) when the
@@ -439,7 +463,7 @@ func (h Honeypot) Run(ctx context.Context, report func(context.Context, Event) e
 		}
 		// Persist listener status and connections; keep them in memory if the
 		// state is momentarily busy.
-		_ = h.locked(func(root *os.Root, s *HoneypotState) error {
+		_ = h.update(func(s *HoneypotState) {
 			if s.Enabled {
 				s.Ports = nil
 				open := 0
@@ -473,7 +497,6 @@ func (h Honeypot) Run(ctx context.Context, report func(context.Context, Event) e
 				recordHoneypotHit(s, hit, &limiter)
 			}
 			queued = nil
-			return saveHoneypot(root, s)
 		})
 		if report != nil {
 			h.deliver(ctx, report)

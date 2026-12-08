@@ -27,6 +27,25 @@ func apiError(w http.ResponseWriter, status int, code string) {
 	writeJSON(w, status, map[string]any{"error": map[string]string{"code": code, "message": code}})
 }
 
+// readBody reads the already size-capped request body, answering the request
+// itself when that fails. Only the cap being hit is "too large": a body that
+// stalls into the server's read timeout or ends short of its Content-Length is
+// a failed read, and calling it too large sends the caller looking for a size
+// problem that does not exist.
+func readBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
+	b, err := io.ReadAll(r.Body)
+	if err == nil {
+		return b, true
+	}
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		apiError(w, 413, "body_too_large")
+	} else {
+		apiError(w, 400, "body_read_failed")
+	}
+	return nil, false
+}
+
 func (a *Agent) Handler(adminToken string) (http.Handler, error) {
 	if len(adminToken) < 32 || len(adminToken) > 4096 {
 		return nil, errors.New("strong local admin token required")
@@ -75,9 +94,8 @@ func (a *Agent) Handler(adminToken string) (http.Handler, error) {
 					apiError(w, 415, "json_required")
 					return
 				}
-				body, err := io.ReadAll(r.Body)
-				if err != nil {
-					apiError(w, 413, "body_too_large")
+				body, ok := readBody(w, r)
+				if !ok {
 					return
 				}
 				policy, err := config.DecodeResourcePolicy(body)
@@ -126,9 +144,8 @@ func (a *Agent) Handler(adminToken string) (http.Handler, error) {
 			return
 		}
 		// Commands take no parameters. Empty body or exactly {} are accepted.
-		b, err := io.ReadAll(r.Body)
-		if err != nil {
-			apiError(w, 413, "body_too_large")
+		b, ok := readBody(w, r)
+		if !ok {
 			return
 		}
 		trim := strings.TrimSpace(string(b))

@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -69,3 +70,52 @@ func TestLocalAPICommandBodyAuthAndPeersRead(t *testing.T) {
 		t.Fatalf("peers: got %d cache=%q", w.Code, w.Header().Get("Cache-Control"))
 	}
 }
+
+// A body that fails mid-read (a stalled client hitting the read timeout, an
+// upload cut short of its Content-Length) is not an oversize body and must not
+// be reported as one; an oversize body still is.
+func TestLocalAPIBodyReadFailureIsNotReportedAsTooLarge(t *testing.T) {
+	a, _ := testAgent(t)
+	token := strings.Repeat("x", 64)
+	h, err := a.Handler(token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	do := func(method, path string, body io.Reader, contentType string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "http://127.0.0.1:8788"+path, body)
+		r.RemoteAddr = "127.0.0.1:12345"
+		r.Header.Set("Authorization", "Bearer "+token)
+		if contentType != "" {
+			r.Header.Set("Content-Type", contentType)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	cases := []struct {
+		name, method, path, contentType string
+		body                            io.Reader
+		code                            int
+		errCode                         string
+	}{
+		{"command cut short", "POST", "/v1/pause", "", io.MultiReader(strings.NewReader("{"), iotestErrReader{}), 400, "body_read_failed"},
+		{"policy cut short", "PUT", "/v1/policy", "application/json", io.MultiReader(strings.NewReader("{"), iotestErrReader{}), 400, "body_read_failed"},
+		{"oversize command", "POST", "/v1/pause", "", strings.NewReader(strings.Repeat(" ", 5000)), 413, "body_too_large"},
+		{"oversize policy", "PUT", "/v1/policy", "application/json", strings.NewReader(strings.Repeat(" ", 5000)), 413, "body_too_large"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			w := do(c.method, c.path, c.body, c.contentType)
+			if w.Code != c.code || !strings.Contains(w.Body.String(), `"code":"`+c.errCode+`"`) {
+				t.Fatalf("got %d %s, want %d %s", w.Code, w.Body.String(), c.code, c.errCode)
+			}
+		})
+	}
+	if a.Snapshot().Paused {
+		t.Fatal("a pause whose body could not be read must not pause the agent")
+	}
+}
+
+type iotestErrReader struct{}
+
+func (iotestErrReader) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }

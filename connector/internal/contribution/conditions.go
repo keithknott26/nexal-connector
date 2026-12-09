@@ -449,6 +449,13 @@ func diskCondition(s Signals, p Policy, stale bool) Condition {
 	}
 	c.Known = true
 	c.Value = fmt.Sprintf("%s free of a %s floor", gib(s.FreeDiskBytes), gib(floor))
+	if s.FreeDiskBytes < floor && gib(s.FreeDiskBytes) == gib(floor) {
+		// Just under the floor is where a host that stops at the floor comes to
+		// rest, and to one decimal place it reads "10.0 GiB free of a 10.0 GiB
+		// floor" beside a reason that says free space is below the reserve. State
+		// the shortfall instead, so the value shows what the verdict is based on.
+		c.Value = fmt.Sprintf("%s short of a %s floor", mibShort(floor-s.FreeDiskBytes), gib(floor))
+	}
 	if s.DiskVolume != "" {
 		c.Value += " on " + s.DiskVolume
 	}
@@ -465,4 +472,13 @@ func diskCondition(s Signals, p Policy, stale bool) Condition {
 // "10.4 GiB" is useful and "10.4237 GiB" is noise.
 func gib(b uint64) string {
 	return fmt.Sprintf("%.1f GiB", float64(b)/float64(1<<30))
+}
+
+// mibShort renders a shortfall too small to show in gib's one decimal place.
+// It rounds up, so a shortfall of a few bytes never reads as "0 MiB short".
+func mibShort(b uint64) string {
+	if b <= 1<<20 {
+		return "less than 1 MiB"
+	}
+	return fmt.Sprintf("%d MiB", (b+(1<<20)-1)>>20)
 }

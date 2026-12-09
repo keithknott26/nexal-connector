@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"os"
 	"strings"
 	"testing"
@@ -43,6 +44,37 @@ func TestBuildOverflow(t *testing.T) {
 	}
 	if tiers, _, _ := off.Plan("10.0.0.2", "m", 1<<20, 0); len(tiers) != 0 {
 		t.Fatal("disabled must not offload")
+	}
+}
+
+// A peer entry is compared with the host part of RemoteAddr, so every spelling the settings accept has to be
+// stored in the form Go prints an address in.
+func TestBuildOverflowMatchesPeersHoweverTheyAreSpelled(t *testing.T) {
+	gpu := &config.OverflowTier{Name: "gpu", BaseURL: "https://api.runpod.ai/v2/x/openai/v1", Model: "m"}
+	c := config.Config{Overflow: &config.OverflowConfig{Enabled: true, Always: true, GPU: gpu,
+		GPUPeers: []string{"FD7A:115C:A1E0::2", "fd7a:115c:a1e0:0:0:0:0:3", "::ffff:100.64.0.2", "100.64.0.4"}}}
+	if err := c.Overflow.Validate(); err != nil {
+		t.Fatalf("the settings refuse these spellings, so the test no longer covers anything: %v", err)
+	}
+	ov := buildOverflow(context.Background(), c, memSecrets{"overflow-gpu": "0123456789abcdef"})
+	if ov == nil {
+		t.Fatal("no router built")
+	}
+	for _, remote := range []string{"[fd7a:115c:a1e0::2]:50000", "[fd7a:115c:a1e0::3]:50000", "100.64.0.2:50000", "100.64.0.4:50000"} {
+		peer, _, err := net.SplitHostPort(remote)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tiers, _, _ := ov.Plan(peer, "m", 1, 0); len(tiers) != 1 {
+			t.Errorf("listed peer %s was not offered the GPU tier", peer)
+		}
+	}
+	if tiers, _, _ := ov.Plan("100.64.0.9", "m", 1, 0); len(tiers) != 0 {
+		t.Error("an unlisted peer was offered the GPU tier")
+	}
+	if all := buildOverflow(context.Background(), config.Config{Overflow: &config.OverflowConfig{Enabled: true, Always: true, GPU: gpu,
+		GPUPeers: []string{"*"}}}, memSecrets{"overflow-gpu": "0123456789abcdef"}); all == nil || !all.GPUPeers["*"] {
+		t.Error("the wildcard entry was not kept as written")
 	}
 }
 

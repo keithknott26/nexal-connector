@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"net"
 	"os"
 	"strings"
 	"sync"
@@ -224,9 +225,15 @@ func buildOverflow(ctx context.Context, c config.Config, secrets config.Secrets)
 		return &remoteinference.Tier{Name: t.Name, BaseURL: t.BaseURL, APIKey: key, Model: t.Model,
 			FirstByte: time.Duration(t.FirstByteSeconds) * time.Second}
 	}
+	// A peer is matched against the host part of the request's RemoteAddr, which Go always prints in canonical
+	// form. The settings accept any spelling net.ParseIP does ("FD7A::2", "fd7a:0:0::2", "::ffff:100.64.0.2"), so
+	// each entry is stored the way the caller's address will be printed; otherwise it would never match.
 	set := func(l []string) map[string]bool {
 		m := map[string]bool{}
 		for _, p := range l {
+			if ip := net.ParseIP(p); ip != nil {
+				p = ip.String()
+			}
 			m[p] = true
 		}
 		return m

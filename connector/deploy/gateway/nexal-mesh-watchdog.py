@@ -31,6 +31,7 @@ MIN_SENT = 600        # bytes sent to the peer in WINDOW before silence counts: 
 MAX_REPLY = 400       # bytes back from it in WINDOW that still count as silence (keepalives)
 PENDING_FOR = 180     # seconds a lease may stay stuck (leases last about 3 minutes)
 COOLDOWN = 600        # seconds between bounces
+MAX_GAP = 120         # seconds between two judged runs before "continuously" no longer holds for a stuck lease
 PENDING = {"session-pending", "exchange-pending", "peer-unreachable", "evidence-expired"}
 
 
@@ -48,6 +49,15 @@ def peers(doc):
 def decide(doc, state, now):
     """(peer name, reason) of the first peer that needs a bounce, or None. Updates state (history per peer)."""
     hist = state.setdefault("peers", {})
+    # "Continuously" needs the runs in between. After a gap (the timer was stopped, the gateway rebooted, or
+    # netbird was down so there was no status to judge) a lease that was pending before and is pending again
+    # is most likely a new exchange on a new session, which is normal for a moment, not one stuck all along.
+    # A state file from before this was recorded has no "checked" and is taken as continuous.
+    last = state.get("checked")
+    if last is not None and not 0 <= now - last <= MAX_GAP:
+        for h in hist.values():
+            h["pending_since"] = None
+    state["checked"] = now
     seen = set()
     found = None
     for p in peers(doc):

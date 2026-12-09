@@ -61,6 +61,19 @@ class Decide(unittest.TestCase):
         self.assertIsNotNone(got)
         self.assertIn("peer-unreachable", got[1])
 
+    def test_pending_on_both_sides_of_a_gap_is_not_continuous(self):
+        # The watchdog did not run (or netbird gave no status) for ten minutes: the lease seen pending before
+        # the gap and the one pending after it are different exchanges, so the clock starts again.
+        state = {}
+        self.assertIsNone(wd.decide(doc(peer(100, 100, reason="session-pending")), state, 1000.0))
+        self.assertIsNone(wd.decide(doc(peer(100, 100, reason="session-pending")), state, 1600.0))
+        for t in range(1630, 1751, 30):
+            self.assertIsNone(wd.decide(doc(peer(100, 100, reason="session-pending")), state, float(t)))
+        # Still stuck a full PENDING_FOR after the gap: now it counts.
+        got = wd.decide(doc(peer(100, 100, reason="session-pending")), state, 1780.0)
+        self.assertIsNotNone(got)
+        self.assertIn("session-pending for 180 s", got[1])
+
     def test_disconnected_peer_ignored(self):
         self.assertIsNone(self.run_samples([peer(0, 5000 + 900 * i, status="Connecting") for i in range(8)]))
 

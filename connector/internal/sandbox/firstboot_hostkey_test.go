@@ -78,3 +78,31 @@ func TestParseFirstBootRejectsMalformedReports(t *testing.T) {
 		}
 	}
 }
+
+// A host key the connector publishes is what a member's SSH client pins, so the
+// blob has to be one whole ed25519 key -- not merely something that starts with
+// the right type string.
+func TestParseFirstBootRejectsMisshapenHostKeyBlobs(t *testing.T) {
+	key, _ := testHostKey()
+	blob, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(key, "ssh-ed25519 "))
+	if err != nil {
+		t.Fatal(err)
+	}
+	enc := func(b []byte) string { return base64.StdEncoding.EncodeToString(b) }
+	longer := func(extra ...byte) []byte { return append(append([]byte(nil), blob...), extra...) }
+	shortLen := longer()
+	shortLen[18] = 31 // the key-length word says 31 while 32 bytes follow
+	for name, b := range map[string][]byte{
+		"type string only":      blob[:15],
+		"no key bytes":          blob[:19],
+		"key one byte short":    blob[:50],
+		"trailing byte":         longer(0),
+		"second key appended":   longer(blob...),
+		"key length word wrong": shortLen,
+	} {
+		line := `NEXAL-FIRSTBOOT {"meshIp":"100.64.1.7","hostKey":"ssh-ed25519 ` + enc(b) + `"}`
+		if fb, ok, failed, _ := ParseFirstBootLine(line); ok || failed {
+			t.Errorf("%s: ok=%v failed=%v hostKey=%q, want the report refused", name, ok, failed, fb.HostKey)
+		}
+	}
+}

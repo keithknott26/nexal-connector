@@ -1,6 +1,8 @@
 package sandbox
 
 import (
+	"bytes"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
@@ -58,20 +60,25 @@ func ParseFirstBootLine(line string) (fb FirstBoot, ok bool, failed bool, reason
 	return fb, true, false, ""
 }
 
+// hostKeyBlobPrefix is everything in an ssh-ed25519 public key blob before the
+// key itself: the length-prefixed type string, then the key's own length word.
+var hostKeyBlobPrefix = binary.BigEndian.AppendUint32(
+	append(binary.BigEndian.AppendUint32(nil, uint32(len("ssh-ed25519"))), "ssh-ed25519"...),
+	ed25519.PublicKeySize)
+
 // normalizeHostKey accepts "ssh-ed25519 AAAA..." (an optional trailing comment is
 // dropped) and returns the comment-free key and its OpenSSH SHA256 fingerprint
-// (unpadded base64). The blob must decode and carry the ssh-ed25519 key type.
+// (unpadded base64). The blob must be exactly one ssh-ed25519 public key: the
+// type string, a 32-byte key and nothing else. A blob that only starts with the
+// type -- cut short, or with bytes after the key -- is not a key any SSH client
+// can check, and publishing it with a fingerprint would present it as one.
 func normalizeHostKey(s string) (key, fingerprint string, ok bool) {
 	f := strings.Fields(s)
 	if len(f) < 2 || f[0] != "ssh-ed25519" || len(f[1]) > 512 {
 		return "", "", false
 	}
 	blob, err := base64.StdEncoding.DecodeString(f[1])
-	if err != nil || len(blob) < 4 {
-		return "", "", false
-	}
-	n := int(binary.BigEndian.Uint32(blob))
-	if n != len("ssh-ed25519") || len(blob) < 4+n || string(blob[4:4+n]) != "ssh-ed25519" {
+	if err != nil || len(blob) != len(hostKeyBlobPrefix)+ed25519.PublicKeySize || !bytes.HasPrefix(blob, hostKeyBlobPrefix) {
 		return "", "", false
 	}
 	sum := sha256.Sum256(blob)

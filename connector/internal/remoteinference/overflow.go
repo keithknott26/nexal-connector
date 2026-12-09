@@ -228,7 +228,10 @@ func (o *Overflow) try(w http.ResponseWriter, r *http.Request, t *Tier, m map[st
 	if fb <= 0 {
 		fb = 90 * time.Second
 	}
-	c := &http.Client{Transport: &http.Transport{ResponseHeaderTimeout: fb}}
+	// The transport lives for this one request (the first-byte timeout is per tier), so nothing could ever
+	// reuse a connection it kept alive: without this each offloaded request left one open, with its two
+	// goroutines, until the tier hung up.
+	c := &http.Client{Transport: &http.Transport{ResponseHeaderTimeout: fb, DisableKeepAlives: true}}
 	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, strings.TrimRight(t.BaseURL, "/")+"/chat/completions", bytes.NewReader(payload))
 	if err != nil {
 		return false

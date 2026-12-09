@@ -181,7 +181,7 @@ func inferenceRemoteTest(ctx context.Context, args []string) error {
 				writeLine(os.Stdout, "  %2d  failed: %s", x.Call, x.Error)
 				continue
 			}
-			writeLine(os.Stdout, "  %2d  %6.1f tokens/s  %s", x.Call, x.TokensPerSec, strings.Repeat("#", int(x.TokensPerSec/2)))
+			writeLine(os.Stdout, "  %2d  %6.1f tokens/s  %s", x.Call, x.TokensPerSec, speedBar(x.TokensPerSec))
 		}
 		return nil
 	}
@@ -202,6 +202,23 @@ func inferenceRemoteTest(ctx context.Context, args []string) error {
 	}
 	writeLine(os.Stdout, "  capability:   %s", ok)
 	return nil
+}
+
+// speedBarWidth is the longest bar speedBar draws: 120 tokens/s at one mark per two.
+const speedBarWidth = 60
+
+// speedBar draws one sweep call's speed as a row of marks, one per two tokens/s. The speed is tokens over the
+// time between the first and last one read, so an answer that arrives all at once (a relay or tier that
+// buffers it) measures as millions of tokens/s; the bar stops at speedBarWidth and ends in "+" instead of
+// filling the terminal with a mark for each. A speed that is not a positive number draws nothing.
+func speedBar(tokensPerSec float64) string {
+	if !(tokensPerSec > 0) {
+		return ""
+	}
+	if tokensPerSec/2 > speedBarWidth {
+		return strings.Repeat("#", speedBarWidth) + "+"
+	}
+	return strings.Repeat("#", int(tokensPerSec/2))
 }
 
 // meshOpened reports whether one of the addresses answering is this Mac's neXal (100.64.0.0/10) address: the

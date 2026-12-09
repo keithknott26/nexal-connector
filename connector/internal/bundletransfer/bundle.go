@@ -188,8 +188,11 @@ func Validate(b Bundle) error {
 	if err != nil || len(pair.Certificate) != 1 {
 		return bad
 	}
+	// The stated expiry is a promise about the whole credential set. Verify
+	// below only proves the client certificate is valid right now, so without
+	// this a bundle could advertise more life than its certificate has left.
 	cert, err := x509.ParseCertificate(pair.Certificate[0])
-	if err != nil {
+	if err != nil || m.Expires.After(cert.NotAfter) {
 		return bad
 	}
 	roots := x509.NewCertPool()

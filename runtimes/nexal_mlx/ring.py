@@ -20,7 +20,9 @@ def validate_hostfile(path: str, expected_digest: str, rank: int) -> list:
         raise Rejected("ring hostfile changed")
     try:
         hosts = json.loads(data)
-    except (ValueError, UnicodeError) as error:
+    except (ValueError, UnicodeError, RecursionError) as error:
+        # RecursionError: a hostfile that is mostly "[" exhausts the parser's
+        # stack, and that is not a ValueError.
         raise Rejected("invalid ring hostfile") from error
     if not isinstance(hosts, list) or not 2 <= len(hosts) <= 8:
         raise Rejected("experimental ring requires 2–8 explicitly approved LAN peers")

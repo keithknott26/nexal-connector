@@ -16,7 +16,9 @@ from types import SimpleNamespace
 
 from nexal_mlx import cli, runtime
 from nexal_mlx.ring import smoke, validate_hostfile
-from nexal_mlx.security import Rejected, absolute_local, digest, strict_json, verify_model
+from nexal_mlx.security import (
+    Rejected, absolute_local, check_metadata, digest, strict_json, verify_model,
+)
 
 
 class LocalFixture(unittest.TestCase):
@@ -207,6 +209,38 @@ class SecurityTests(LocalFixture):
             with self.subTest(value=value), self.assertRaises(Rejected):
                 strict_json(value)
 
+    def test_deeply_nested_json_is_rejected_not_a_crash(self):
+        # Far past any interpreter's parser depth: RecursionError, not ValueError.
+        depth = 1_000_000
+        for value in (b'{"a":' + b"[" * depth + b"]" * depth + b"}",
+                      b'{"a":' * depth + b"1" + b"}" * depth):
+            with self.subTest(value=value[:8]), self.assertRaises(Rejected):
+                strict_json(value)
+        # The same outcome whatever depth a given interpreter gives up at.
+        with patch("nexal_mlx.security.json.loads", side_effect=RecursionError), \
+                self.assertRaises(Rejected):
+            strict_json(b'{"a":[[1]]}')
+
+    def test_metadata_walk_survives_nesting_deeper_than_the_call_stack(self):
+        # Built directly rather than parsed, so the depth does not depend on
+        # where this interpreter's JSON parser stops. It is far more frames
+        # than Python allows, which is what the recursive walk ran out of.
+        def nested(leaf, depth=20000):
+            for level in range(depth):
+                leaf = [leaf] if level % 2 else {"a": leaf}
+            return leaf
+
+        check_metadata(nested(1))
+        for key in ("trust_remote_code", "weights_path"):
+            with self.subTest(key=key), self.assertRaises(Rejected):
+                check_metadata(nested({key: 1}))
+
+    def test_metadata_walk_reports_the_first_violation_in_document_order(self):
+        with self.assertRaisesRegex(Rejected, "redirect local file loading"):
+            check_metadata({"a": [{"x_path": 1}], "auto_map": {}})
+        with self.assertRaisesRegex(Rejected, "custom model code"):
+            check_metadata({"auto_map": {"x_path": 1}})
+
     def test_manifest_revision_is_immutable(self):
         self.manifest["revision"] = "main"
         self.pin_model()
@@ -326,6 +360,12 @@ class RingTests(LocalFixture):
             path, sha = self.hosts(peers)
             with self.assertRaises(Rejected):
                 validate_hostfile(path, sha, 0)
+
+    def test_deeply_nested_hostfile_is_rejected_not_a_crash(self):
+        data = b"[" * 30000 + b"]" * 30000
+        path = self.write(self.root / "hosts.json", data)
+        with self.assertRaises(Rejected):
+            validate_hostfile(path, digest(data), 0)
 
     def test_smoke_requires_opt_in_before_loading_anything(self):
         with self.assertRaises(Rejected):

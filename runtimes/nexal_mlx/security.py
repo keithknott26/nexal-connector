@@ -70,6 +70,12 @@ def strict_json(data: bytes) -> dict[str, Any]:
         value = json.loads(data, object_pairs_hook=pairs, parse_constant=bad_constant)
     except (ValueError, UnicodeError) as error:
         raise Rejected("invalid JSON") from error
+    except RecursionError as error:
+        # The parser recurses once per nesting level, so a file that is mostly
+        # "[" exhausts the interpreter stack. RecursionError is not a
+        # ValueError: uncaught, it left as an unexplained runtime failure
+        # instead of the rejection it is.
+        raise Rejected("JSON is nested too deeply") from error
     if not isinstance(value, dict):
         raise Rejected("JSON object required")
     return value
@@ -98,17 +104,33 @@ def schema_is(value: Any, version: int = 1) -> bool:
 
 
 def check_metadata(value: Any) -> None:
-    """Disallow model-supplied Python, external files and custom architectures."""
-    if isinstance(value, dict):
-        for key, item in value.items():
-            if key in {"auto_map", "model_file", "trust_remote_code", "_name_or_path"}:
-                raise Rejected("custom model code and remote metadata are not approved")
-            if key.endswith(("_file", "_path")):
-                raise Rejected("model metadata cannot redirect local file loading")
-            check_metadata(item)
-    elif isinstance(value, list):
-        for item in value:
-            check_metadata(item)
+    """Disallow model-supplied Python, external files and custom architectures.
+
+    The walk keeps its own stack rather than recursing. The JSON parser accepts
+    far deeper nesting than Python allows call frames, so a recursive walk hit
+    RecursionError on a document that had parsed cleanly, and that left as an
+    unexplained runtime failure with the forbidden keys below never examined.
+    Order is unchanged: depth first, each key checked before its value is
+    entered.
+    """
+    def children(node):
+        if isinstance(node, dict):
+            return iter(node.items())
+        return ((None, item) for item in node)
+
+    stack = [iter(((None, value),))]
+    while stack:
+        for key, item in stack[-1]:
+            if key is not None:
+                if key in {"auto_map", "model_file", "trust_remote_code", "_name_or_path"}:
+                    raise Rejected("custom model code and remote metadata are not approved")
+                if key.endswith(("_file", "_path")):
+                    raise Rejected("model metadata cannot redirect local file loading")
+            if isinstance(item, (dict, list)):
+                stack.append(children(item))
+                break
+        else:
+            stack.pop()
 
 
 def verify_model(directory: str, expected_manifest_sha256: str) -> dict:

@@ -67,7 +67,14 @@ def strict_json(data: bytes) -> dict[str, Any]:
         raise Rejected("non-finite JSON numbers are forbidden")
 
     try:
-        value = json.loads(data, object_pairs_hook=pairs, parse_constant=bad_constant)
+        # Decoded here as UTF-8 and nothing else. Handed bytes, json.loads
+        # guesses the encoding and also reads UTF-16, UTF-32 and a UTF-8 byte
+        # order mark. The Go supervisor reads the same config and admission
+        # files and refuses all of those, so accepting them here would let the
+        # two halves of one contract disagree about one file. A mark that
+        # survives decoding is refused by the parser as a ValueError.
+        value = json.loads(data.decode("utf-8"), object_pairs_hook=pairs,
+                           parse_constant=bad_constant)
     except (ValueError, UnicodeError) as error:
         raise Rejected("invalid JSON") from error
     except RecursionError as error:

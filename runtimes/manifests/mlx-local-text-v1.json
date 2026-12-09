@@ -33,7 +33,7 @@
     "nexal_mlx/profiles.py": "a0da03b31301524787c8a35e461a84eac1bbe42aa57a1e80d1db896772f9884b",
     "nexal_mlx/ring.py": "d76303bf59e292b498d9034c9732470e44d9da53a45e89ed881d241e3e42b93e",
     "nexal_mlx/runtime.py": "fd8ccfddade886b5b0fafd2b09b905a75aaa25aa6d8d9133e12c737c2836f625",
-    "nexal_mlx/security.py": "de1dad1f666d76000ce34c9bff032e8c27ab190d443dd903c86563050664c363",
+    "nexal_mlx/security.py": "f2395b54a4b7c1dd77f89392a89794121397157d8ce3da2643d91d5962263efb",
     "nexal_mlx_entry.py": "a7de43620d79d2b0401062db7ed58c490fea2373d6ed8ba486b603870a57dfc2"
   }
 }

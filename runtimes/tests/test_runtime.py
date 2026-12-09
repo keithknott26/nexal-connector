@@ -209,6 +209,26 @@ class SecurityTests(LocalFixture):
             with self.subTest(value=value), self.assertRaises(Rejected):
                 strict_json(value)
 
+    def test_json_must_be_utf8_without_a_byte_order_mark(self):
+        text = '{"a":"\u00e9"}'
+        self.assertEqual(strict_json(text.encode("utf-8")), {"a": "\u00e9"})
+        for encoding in ("utf-8-sig", "utf-16", "utf-16-le", "utf-16-be",
+                         "utf-32", "utf-32-le", "utf-32-be", "latin-1"):
+            with self.subTest(encoding=encoding), self.assertRaises(Rejected):
+                strict_json(text.encode(encoding))
+        # End to end: a config the Go supervisor would refuse is refused here too.
+        body = json.dumps({
+            "schema_version": 1, "model_directory": str(self.model),
+            "model_manifest_sha256": self.model_hash,
+            "dependency_receipt": "/invalid", "dependency_receipt_sha256": "0" * 64,
+        })
+        config = self.write(self.root / "config.json", body.encode("utf-8"))
+        self.assertEqual(runtime.config_from_file(config)["schema_version"], 1)
+        for encoding in ("utf-8-sig", "utf-16"):
+            self.write(self.root / "config.json", body.encode(encoding))
+            with self.subTest(config=encoding), self.assertRaises(Rejected):
+                runtime.config_from_file(config)
+
     def test_deeply_nested_json_is_rejected_not_a_crash(self):
         # Far past any interpreter's parser depth: RecursionError, not ValueError.
         depth = 1_000_000

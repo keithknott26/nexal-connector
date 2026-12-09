@@ -83,7 +83,11 @@ func (t *OverflowTier) validate(what string) error {
 	if strings.TrimSpace(t.Model) == "" || len(t.Model) > 200 {
 		return errors.New(what + ": model is required")
 	}
-	if n := strings.TrimSpace(t.Name); n == "" || len(n) > 40 || strings.ContainsAny(n, "\r\n") {
+	// Only the blank check looks at the trimmed name. The length and line-break
+	// checks read the name as stored, because that is what is shown to callers
+	// and sent as a response header: checking a trimmed copy let "gpu\n" and a
+	// name padded past the limit through.
+	if strings.TrimSpace(t.Name) == "" || len(t.Name) > 40 || strings.ContainsAny(t.Name, "\r\n") {
 		return errors.New(what + ": name is required (it is shown to callers)")
 	}
 	if t.FirstByteSeconds < 0 || t.FirstByteSeconds > 600 {

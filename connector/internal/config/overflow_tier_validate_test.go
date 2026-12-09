@@ -23,6 +23,11 @@ func TestOverflowTierValidateRejectsBadFields(t *testing.T) {
 		{"model is required", func(o *OverflowTier) { o.Model = "  " }},
 		{"name is required", func(o *OverflowTier) { o.Name = "a\nb" }},
 		{"name is required", func(o *OverflowTier) { o.Name = strings.Repeat("n", 41) }},
+		// The name is stored as written, so a line break or padding at either end
+		// counts: trimming before the check would let these through.
+		{"name is required", func(o *OverflowTier) { o.Name = "gpu\n" }},
+		{"name is required", func(o *OverflowTier) { o.Name = "\r\ngpu" }},
+		{"name is required", func(o *OverflowTier) { o.Name = strings.Repeat(" ", 20) + strings.Repeat("n", 40) }},
 		{"firstByteSeconds", func(o *OverflowTier) { o.FirstByteSeconds = 601 }},
 		{"firstByteSeconds", func(o *OverflowTier) { o.FirstByteSeconds = -1 }},
 	}

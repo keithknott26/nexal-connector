@@ -133,6 +133,27 @@ func TestTailStartsAtLineBoundary(t *testing.T) {
 	}
 }
 
+// A cut that lands exactly between two lines already starts on a line
+// boundary, so the first line inside the window is whole and must be kept.
+func TestTailKeepsWholeFirstLineWhenCutLandsOnBoundary(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "a.log")
+	if err := os.WriteFile(p, []byte("first\nsecond\nthird\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := Tail(p, 13); got != "second\nthird\n" {
+		t.Fatalf("cut on a boundary: Tail = %q", got)
+	}
+	if got := Tail(p, 14); got != "second\nthird\n" {
+		t.Fatalf("cut on the newline itself: Tail = %q", got)
+	}
+	if got := Tail(p, 12); got != "third\n" {
+		t.Fatalf("cut inside a line: Tail = %q", got)
+	}
+	if got := Tail(p, 0); got != "" {
+		t.Fatalf("zero budget: Tail = %q", got)
+	}
+}
+
 func TestSetEnabledIsIdempotentAndCreatesDirectory(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "nested", "config.json")
 	if Enabled(cfg) {

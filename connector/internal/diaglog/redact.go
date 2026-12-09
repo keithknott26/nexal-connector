@@ -74,6 +74,9 @@ func isLetter(r rune) bool { return (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 
 // Tail returns up to max bytes from the end of the file at path, starting at a
 // line boundary. A missing file yields "".
 func Tail(path string, max int64) string {
+	if max <= 0 {
+		return ""
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return ""
@@ -83,21 +86,27 @@ func Tail(path string, max int64) string {
 	if err != nil {
 		return ""
 	}
-	start := int64(0)
-	if st.Size() > max {
-		start = st.Size() - max
-	}
-	if _, err := f.Seek(start, io.SeekStart); err != nil {
-		return ""
-	}
-	b, err := io.ReadAll(io.LimitReader(f, max))
-	if err != nil {
-		return ""
-	}
-	if start > 0 {
-		if i := bytes.IndexByte(b, '\n'); i >= 0 {
-			b = b[i+1:]
+	if st.Size() <= max {
+		b, err := io.ReadAll(io.LimitReader(f, max))
+		if err != nil {
+			return ""
 		}
+		return string(b)
 	}
-	return string(b)
+	// Read one byte before the window as well: it is what says whether the
+	// window already starts on a line boundary. Looking for the first newline
+	// inside the window alone would drop a whole line whenever the cut landed
+	// exactly between two lines.
+	if _, err := f.Seek(st.Size()-max-1, io.SeekStart); err != nil {
+		return ""
+	}
+	b, err := io.ReadAll(io.LimitReader(f, max+1))
+	if err != nil || len(b) == 0 {
+		return ""
+	}
+	if i := bytes.IndexByte(b, '\n'); i >= 0 {
+		return string(b[i+1:])
+	}
+	// One line longer than the window: its last max bytes beat nothing.
+	return string(b[1:])
 }

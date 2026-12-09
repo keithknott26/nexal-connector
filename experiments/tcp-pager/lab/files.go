@@ -34,6 +34,15 @@ type Manifest struct {
 	Expires       time.Time `json:"expiresAt"`
 }
 
+// same reports whether two manifests say the same thing. Expiry is compared as
+// an instant: a time decoded with a UTC offset that is not this computer's own
+// carries a freshly allocated zone, so == on the struct calls two decodes of
+// identical bytes different.
+func (m Manifest) same(o Manifest) bool {
+	return m.Schema == o.Schema && m.Endpoint == o.Endpoint && m.Pages == o.Pages &&
+		m.CAFingerprint == o.CAFingerprint && m.Expires.Equal(o.Expires)
+}
+
 // Addresses lists private interface IPs, not proof of a direct physical LAN.
 func Addresses() ([]string, error) {
 	addrs, err := net.InterfaceAddrs()
@@ -282,7 +291,7 @@ func Import(source, dest string, loopback bool) (Manifest, error) {
 	if err != nil {
 		return m, err
 	}
-	if copied != m {
+	if !copied.same(m) {
 		return m, errors.New("manifest changed during import")
 	}
 	_, err = pager.LoadTLS(dest, false)

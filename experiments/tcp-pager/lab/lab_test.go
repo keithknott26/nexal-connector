@@ -359,3 +359,37 @@ func TestIsLocalReadsZonedLinkLocalEndpoint(t *testing.T) {
 		t.Errorf("ValidateEndpoint refused a zoned link-local endpoint: %v", err)
 	}
 }
+
+// A manifest may state its expiry with a UTC offset instead of "Z". Unless the
+// offset happens to be this computer's own, every decode builds a new fixed
+// zone, so two decodes of the same bytes are the same instant but not the same
+// struct value.
+func TestImportAcceptsExpiryWrittenWithOffset(t *testing.T) {
+	state, want := prepared(t)
+	client := filepath.Join(state, "client")
+	path := filepath.Join(client, "connection.json")
+	// +05:45 and +08:45 are both real zones; at most one can be the local one.
+	for _, minutes := range []int{5*60 + 45, 8*60 + 45} {
+		zone := time.FixedZone("", minutes*60)
+		if _, local := time.Now().Zone(); local == minutes*60 {
+			continue
+		}
+		m := want
+		m.Expires = want.Expires.In(zone)
+		b, err := json.Marshal(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(b), "Z\"") {
+			t.Fatalf("fixture did not keep its offset: %s", b)
+		}
+		rewrite(t, path, b)
+		got, err := Import(client, filepath.Join(t.TempDir(), "imported"), true)
+		if err != nil {
+			t.Fatalf("offset %d: %v", minutes, err)
+		}
+		if !got.Expires.Equal(want.Expires) || got.Endpoint != want.Endpoint {
+			t.Fatalf("offset %d: %+v", minutes, got)
+		}
+	}
+}

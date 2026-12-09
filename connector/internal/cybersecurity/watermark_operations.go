@@ -98,6 +98,16 @@ func (c Canary) ExecuteOperation(ctx context.Context, op WatermarkOperation, rep
 				}
 				content := []byte("neXal integrity canary — not a real credential\n" + hex.EncodeToString(random) + "\n")
 				name := "replacement-" + op.ID
+				// No rotation is journaled here -- one that was has just been
+				// finished above -- so a file already under this name belongs to
+				// an earlier attempt at this same operation that created it and
+				// then failed its write or was killed before the journal was
+				// saved. Nothing refers to it, and leaving it would make the
+				// exclusive create below fail on every retry of the operation.
+				// Remove unlinks a planted symlink itself, never its target.
+				if err := root.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
+					return err
+				}
 				f, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 				if err != nil {
 					return err

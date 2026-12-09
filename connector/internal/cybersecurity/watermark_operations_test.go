@@ -185,3 +185,39 @@ func TestFinishRotationRejectsInvalidJournalAndFailedVerification(t *testing.T) 
 		t.Fatalf("nil rotation must be a no-op: %v", err)
 	}
 }
+
+// A regeneration that created its replacement file and then failed the write,
+// or was killed before the rotation was journaled, leaves that file behind with
+// nothing referring to it. Retrying the same operation must replace it rather
+// than fail the exclusive create forever.
+func TestWatermarkRegenerationRecoversFromAbandonedReplacement(t *testing.T) {
+	c := Canary{Directory: t.TempDir()}
+	if err := c.Configure(true); err != nil {
+		t.Fatal(err)
+	}
+	old, _ := c.Status()
+	op := testOperation("regenerate")
+	leftover := filepath.Join(c.Directory, "security-canary", "replacement-"+op.ID)
+	if err := os.WriteFile(leftover, []byte("half-written"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.ExecuteOperation(context.Background(), op, nil); err != nil {
+		t.Fatalf("retry after an abandoned replacement: %v", err)
+	}
+	s, _ := c.Status()
+	if s.OperationResult == nil || s.OperationResult.ID != op.ID || s.OperationResult.Checks[0].Status != "passed" {
+		t.Fatalf("operation result = %+v, want a passed regeneration", s.OperationResult)
+	}
+	if s.Baseline == old.Baseline || s.Baseline == digest([]byte("half-written")) || s.Status != "watching" {
+		t.Fatalf("baseline %q status %q: the abandoned file must not become the decoy", s.Baseline, s.Status)
+	}
+	if _, err := os.Lstat(leftover); !os.IsNotExist(err) {
+		t.Fatalf("replacement file still present: %v", err)
+	}
+	if err := c.Tick(context.Background(), time.Now(), func(context.Context, Event) error {
+		t.Fatal("false integrity alert after recovered rotation")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}

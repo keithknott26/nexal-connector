@@ -71,8 +71,21 @@ def parse_strings(text, path="<memory>"):
                     hexd = text[i + 1:i + 5]
                     if not re.fullmatch(r"[0-9a-fA-F]{4}", hexd):
                         err("bad \\u escape")
-                    buf.append(chr(int(hexd, 16)))
+                    code = int(hexd, 16)
                     i += 4
+                    # .strings escapes are UTF-16 code units, so a character outside the BMP
+                    # (most emoji) is a surrogate PAIR. Kept as two lone surrogates it never
+                    # equals the real character in a Swift key, and write_strings cannot
+                    # encode it as UTF-8 at all.
+                    if 0xD800 <= code <= 0xDBFF:
+                        m = re.match(r"\\[uU]([dD][c-fC-F][0-9a-fA-F]{2})", text[i + 1:i + 7])
+                        if not m:
+                            err("unpaired surrogate in \\u escape")
+                        code = 0x10000 + ((code - 0xD800) << 10) + (int(m.group(1), 16) - 0xDC00)
+                        i += 6
+                    elif 0xDC00 <= code <= 0xDFFF:
+                        err("unpaired surrogate in \\u escape")
+                    buf.append(chr(code))
                 else:
                     buf.append({"n": "\n", "t": "\t", "r": "\r", '"': '"', "\\": "\\", "'": "'"}.get(e, "\\" + e))
             elif c == '"':

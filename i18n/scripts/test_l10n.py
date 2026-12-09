@@ -32,6 +32,22 @@ class ParseTests(unittest.TestCase):
                 self.assertNotIn(b"\r", f.read())
             self.assertEqual(l10n.read_strings(p), e)
 
+    def test_surrogate_pair_escape_is_one_character(self):
+        # .strings escapes are UTF-16 code units. Left as two lone surrogates the emoji
+        # never matched the Swift key and write_strings died with UnicodeEncodeError.
+        e = l10n.parse_strings('"Hi \\uD83D\\uDE00!" = "Salut \\Ud83d\\Ude00\\u00e9";')
+        self.assertEqual(e, [("Hi \U0001F600!", "Salut \U0001F600é", "")])
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "x.lproj", "Localizable.strings")
+            l10n.write_strings(p, e)
+            self.assertEqual(l10n.read_strings(p), e)
+
+    def test_unpaired_surrogate_escape_is_reported_with_line(self):
+        for bad in ('"\\uD83D"', '"\\uD83Dx\\uDE00"', '"\\uD83D\\u0041"', '"\\uDE00"', '"\\uD83D\\uD83D"'):
+            with self.assertRaises(l10n.StringsError, msg=bad) as ctx:
+                l10n.parse_strings('"k" = "v";\n' + bad + ' = "v";')
+            self.assertIn(":2:", str(ctx.exception))
+
     def test_bad_syntax_is_reported_with_line(self):
         with self.assertRaises(l10n.StringsError) as ctx:
             l10n.parse_strings('"a" = "b"\n"c" = "d";')

@@ -119,10 +119,25 @@ class CheckTests(unittest.TestCase):
         self.assertIn("empty translation", "\n".join(e))
 
     def test_reordered_positional_placeholders_are_allowed(self):
-        e, _ = self.run_check([("%@ of %lld", "%@ of %lld", "")], [("%@ of %lld", "%lld de %@", "")])
-        self.assertEqual(e, [])
-        e, _ = self.run_check([("%@ of %lld", "%@ of %lld", "")], [("%@ of %lld", "%@ de %@", "")])
+        # The translator brief asks for positional form when the order changes; the check
+        # used to compare spellings, so "%2$lld" never matched the key's "%lld".
+        en = [("%@ of %lld", "%@ of %lld", "")]
+        for ok in ("%2$lld de %1$@", "%1$@ de %2$lld", "%@ de %lld", "%1$@: %2$lld (%1$@), 100%%"):
+            e, _ = self.run_check(en, [("%@ of %lld", ok, "")])
+            self.assertEqual(e, [], ok)
+        e, _ = self.run_check(en, [("%@ of %lld", "%@ de %@", "")])
         self.assertTrue(e)
+
+    def test_reorder_that_changes_an_argument_type_is_an_error(self):
+        # Without positions the first specifier still takes the first argument, so these
+        # would format the string as an integer (and the integer as an object) at run time.
+        en = [("%@ of %lld", "%@ of %lld", "")]
+        for bad in ("%lld de %@", "%1$lld de %2$@", "%1$@ de %1$@", "%1$@ de %3$lld", "%2$lld"):
+            e, _ = self.run_check(en, [("%@ of %lld", bad, "")])
+            self.assertEqual(len(e), 1, bad)
+            self.assertIn("placeholders differ", e[0])
+        e, _ = self.run_check(en, [("%@ of %lld", "%lld de %@", "")])
+        self.assertIn("['%1$@', '%2$lld'] vs ['%1$lld', '%2$@']", e[0])
 
     def test_todo_is_warning_not_error_and_sync_adds_missing(self):
         with tempfile.TemporaryDirectory() as d:

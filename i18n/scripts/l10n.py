@@ -39,7 +39,7 @@ CALL_RE = re.compile(r"(?<![A-Za-z0-9_])(" + "|".join(re.escape(c) for c in CALL
 LOCALIZED_RE = re.compile(r"(?:String\(localized:|NSLocalizedString\()\s*\"(?!\"\")")
 SKIP_DIRS = {"ThirdParty", "Tests", "build", ".build", "DerivedData"}
 INT_HINT = re.compile(r"(\.count\b|\bInt\(|\.rounded\(|Port\b|port\b|Ms\b|Milliseconds\b|Percent\b)")
-SPEC_RE = re.compile(r"%(?:\d+\$)?(?:l{0,2}[dDuU]|[@fFeEgGsScC]|l{1,2}[xX])")
+SPEC_RE = re.compile(r"%(?:(\d+)\$)?(l{0,2}[dDuU]|[@fFeEgGsScC]|l{1,2}[xX])")
 
 
 # ---------- .strings parsing / writing ----------
@@ -159,7 +159,26 @@ def read_strings(path):
 
 
 def specifiers(s):
-    return Counter(SPEC_RE.findall(s.replace("%%", "")))
+    """Returns {argument position: conversions used for it}, positions counted from 1.
+
+    A plain specifier takes the next argument in order and a positional one (`%2$@`) names
+    its argument, so `%@ of %lld` and `%2$lld / %1$@` describe the same call. Comparing by
+    position rather than by spelling is what lets a translation reorder its placeholders,
+    and what catches a reorder WITHOUT positions, which would format an integer as an
+    object at run time.
+    """
+    out, following = {}, 1
+    for m in SPEC_RE.finditer(s.replace("%%", "")):
+        if m.group(1):
+            position = int(m.group(1))
+        else:
+            position, following = following, following + 1
+        out.setdefault(position, set()).add(m.group(2))
+    return out
+
+
+def describe_specifiers(spec):
+    return [f"%{position}${conversion}" for position in sorted(spec) for conversion in sorted(spec[position])]
 
 
 # ---------- Swift extraction ----------
@@ -374,7 +393,7 @@ def check_target(name, t, langs):
                 errors.append(f"{name}/{code}: empty translation for {key!r}")
             elif specifiers(value) != specifiers(key):
                 errors.append(f"{name}/{code}: placeholders differ for {key!r}: "
-                              f"{sorted(specifiers(key).elements())} vs {sorted(specifiers(value).elements())}")
+                              f"{describe_specifiers(specifiers(key))} vs {describe_specifiers(specifiers(value))}")
         for key in have:
             if key not in en:
                 warnings.append(f"{name}/{code}: obsolete key {key!r} (run sync)")

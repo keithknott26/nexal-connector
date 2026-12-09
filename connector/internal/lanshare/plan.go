@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 )
 
@@ -93,8 +94,16 @@ func BuildPlan(d Desired, s State) (Plan, error) {
 			"%s is on a %s volume, but macOS requires APFS for a shared Time Machine destination; choose a folder on an APFS volume",
 			d.Path, s.Filesystem))
 	}
-	for fact, reason := range s.Unknown {
-		p.Blocked = append(p.Blocked, fmt.Sprintf("could not determine %s: %s", fact, reason))
+	// In sorted order, not map order: `lan-share setup` reports only the first
+	// blocker, so with two unknown facts map iteration would name a different
+	// one on each run and make one failure look like two alternating ones.
+	facts := make([]string, 0, len(s.Unknown))
+	for fact := range s.Unknown {
+		facts = append(facts, fact)
+	}
+	sort.Strings(facts)
+	for _, fact := range facts {
+		p.Blocked = append(p.Blocked, fmt.Sprintf("could not determine %s: %s", fact, s.Unknown[fact]))
 	}
 	if len(p.Blocked) > 0 {
 		return p, nil

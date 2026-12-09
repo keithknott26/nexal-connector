@@ -163,7 +163,11 @@ func verifyPolicy(ctx context.Context, p OwnerPolicy) (localConfig, error) {
 		return config, ErrPolicy
 	}
 	// These are the adapter's import closure, not an arbitrary entry/module API.
-	for _, name := range []string{"__init__.py", "cli.py", "runtime.py", "security.py", "ring.py"} {
+	// profiles.py belongs to it: runtime.py imports it at load and security.py
+	// while verifying a model. The tree walk below only proves that every file
+	// present is pinned, so a tree shipped without it passed this gate and then
+	// failed inside Python on import, reported as a process failure.
+	for _, name := range []string{"__init__.py", "cli.py", "runtime.py", "security.py", "ring.py", "profiles.py"} {
 		if !validDigest(p.RuntimeFilesSHA256["nexal_mlx/"+name]) {
 			return config, ErrPolicy
 		}

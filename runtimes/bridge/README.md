@@ -86,6 +86,7 @@ runtime-source directory.
     "nexal_mlx/cli.py": "REVIEWED_FILE_SHA256",
     "nexal_mlx/runtime.py": "REVIEWED_FILE_SHA256",
     "nexal_mlx/security.py": "REVIEWED_FILE_SHA256",
+    "nexal_mlx/profiles.py": "REVIEWED_FILE_SHA256",
     "nexal_mlx/ring.py": "REVIEWED_FILE_SHA256"
   }
 }

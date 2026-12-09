@@ -75,7 +75,8 @@ func newFixture(t *testing.T) fixture {
 	put(t, owner.Installation.Python, python, 0700)
 	owner.PythonSHA256 = hash(python)
 	for _, name := range []string{"nexal_mlx_entry.py", "nexal_mlx/__init__.py",
-		"nexal_mlx/cli.py", "nexal_mlx/runtime.py", "nexal_mlx/security.py", "nexal_mlx/ring.py"} {
+		"nexal_mlx/cli.py", "nexal_mlx/runtime.py", "nexal_mlx/security.py", "nexal_mlx/ring.py",
+		"nexal_mlx/profiles.py"} {
 		data := []byte("# reviewed fixture " + name + "\n")
 		put(t, filepath.Join(root, name), data, 0600)
 		owner.RuntimeFilesSHA256[name] = hash(data)
@@ -483,6 +484,14 @@ func TestPolicyAndInputRejectionsBeforeLaunch(t *testing.T) {
 		{"missing-config-pin", func(f *fixture) { f.owner.ConfigSHA256 = "" }, ErrPolicy},
 		{"changed-config", func(f *fixture) { put(t, f.owner.Installation.Config, []byte("{}"), 0600) }, ErrPolicy},
 		{"missing-runtime-pin", func(f *fixture) { delete(f.owner.RuntimeFilesSHA256, "nexal_mlx/runtime.py") }, ErrPolicy},
+		// Pin and file both gone, so the tree is still exactly what the policy
+		// pins: only the required import closure can refuse it.
+		{"absent-profiles-module", func(f *fixture) {
+			delete(f.owner.RuntimeFilesSHA256, "nexal_mlx/profiles.py")
+			if err := os.Remove(filepath.Join(filepath.Dir(f.owner.Installation.Entry), "nexal_mlx/profiles.py")); err != nil {
+				t.Fatal(err)
+			}
+		}, ErrPolicy},
 		{"changed-runtime", func(f *fixture) {
 			put(t, filepath.Join(filepath.Dir(f.owner.Installation.Entry), "nexal_mlx/runtime.py"), []byte("# changed"), 0600)
 		}, ErrPolicy},

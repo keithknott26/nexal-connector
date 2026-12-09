@@ -245,7 +245,9 @@ type Responder struct {
 	mu     sync.Mutex
 	global bucket
 	// perSource is bounded; once full, unknown sources get silence rather than
-	// an eviction policy an attacker could cycle.
+	// an eviction policy an attacker could cycle. The only entries ever dropped
+	// are ones whose bucket has refilled completely (see pruneIdle), which is
+	// not a policy to cycle: such an entry already behaves like a new one.
 	perSource map[netip.Addr]*bucket
 }
 
@@ -325,6 +327,9 @@ func (r *Responder) allow(from netip.Addr) error {
 	b := r.perSource[from]
 	if b == nil {
 		if len(r.perSource) >= maxTrackedSources {
+			r.pruneIdle(now)
+		}
+		if len(r.perSource) >= maxTrackedSources {
 			return ErrRateLimited
 		}
 		b = &bucket{capacity: 3, refill: time.Second, tokens: 3, updated: now}
@@ -336,6 +341,21 @@ func (r *Responder) allow(from netip.Addr) error {
 	return nil
 }
 
+// pruneIdle forgets every source whose bucket is full again. Without it the
+// table only ever grew: after maxTrackedSources distinct sources had been
+// answered, over any length of time, every source not already in the table was
+// refused until the agent restarted, so a new Mac on the link was never told
+// about this one. Forgetting a full bucket changes no reply decision, because a
+// source that returns is given a full bucket either way; a source still
+// spending its tokens is kept, so nobody earns extra replies by being forgotten.
+func (r *Responder) pruneIdle(now time.Time) {
+	for source, b := range r.perSource {
+		if b.full(now) {
+			delete(r.perSource, source)
+		}
+	}
+}
+
 // bucket is a token bucket with an injected clock. It holds no timer, so a
 // Responder needs no goroutine and no Close.
 type bucket struct {
@@ -343,6 +363,20 @@ type bucket struct {
 	refill   time.Duration // Time to earn one token.
 	tokens   int
 	updated  time.Time
+}
+
+// full reports whether the bucket would hold its whole capacity at now, which
+// is the state a newly made bucket starts in. A clock that moved backwards earns
+// nothing here either.
+func (b *bucket) full(now time.Time) bool {
+	if b.tokens >= b.capacity {
+		return true
+	}
+	elapsed := now.Sub(b.updated)
+	if elapsed <= 0 || b.refill <= 0 {
+		return false
+	}
+	return elapsed/b.refill >= time.Duration(b.capacity-b.tokens)
 }
 
 func (b *bucket) take(now time.Time) bool {

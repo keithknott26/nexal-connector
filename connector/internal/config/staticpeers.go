@@ -140,6 +140,11 @@ func (p StaticPeer) AddrPort() (netip.AddrPort, bool) {
 // fingerprint is rejected rather than merged: two endpoints claiming the same
 // device is a configuration mistake the owner should see, and silently keeping
 // one of them would hide which.
+//
+// Endpoints are compared by the address and port they dial, not by spelling:
+// "https://10.20.0.5:8443" and "https://10.20.0.5:8443/" (or an upper-case
+// scheme, a zero-padded port, a differently written IPv6 address) are one
+// destination, and two devices cannot both be listening on it.
 func ValidateStaticPeers(peers []StaticPeer) error {
 	if len(peers) > MaxStaticPeers {
 		return errors.New("at most 32 static peers may be configured")
@@ -152,10 +157,15 @@ func ValidateStaticPeers(peers []StaticPeer) error {
 		if seenFingerprint[p.Fingerprint] {
 			return errors.New("duplicate static peer fingerprint; one device gets one endpoint")
 		}
-		if seenEndpoint[p.Endpoint] {
+		// Validate passed, so AddrPort parses; the spelling is only a fallback.
+		endpoint := p.Endpoint
+		if dial, ok := p.AddrPort(); ok {
+			endpoint = dial.String()
+		}
+		if seenEndpoint[endpoint] {
 			return errors.New("duplicate static peer endpoint")
 		}
-		seenFingerprint[p.Fingerprint], seenEndpoint[p.Endpoint] = true, true
+		seenFingerprint[p.Fingerprint], seenEndpoint[endpoint] = true, true
 	}
 	return nil
 }

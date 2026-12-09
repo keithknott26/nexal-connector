@@ -420,9 +420,17 @@ func (c *Client) query(ctx context.Context, e Exchanger, server string, timeout 
 			return netip.AddrPort{}, false, unmatched, err
 		}
 		addr, legacy, err := Parse(response, txid)
-		if errors.Is(err, ErrNoMatch) {
+		if errors.Is(err, ErrNoMatch) || (err != nil && !carriesTransactionID(response, txid)) {
 			// Someone else's datagram, or an off-path attacker guessing. Neither
 			// is an answer: keep waiting inside the same deadline.
+			//
+			// That includes a datagram Parse turned away as malformed before it
+			// reached the id -- too short, a wrong cookie, a lying length. Such a
+			// packet is no more attributable to our request than a well-formed
+			// stranger, so it must not end the query either: otherwise one junk
+			// datagram ahead of the genuine reply reports a working server as
+			// "malformed response". Only a reply that does carry our id is the
+			// server's own answer, and only its faults are final.
 			unmatched++
 			continue
 		}
@@ -432,6 +440,12 @@ func (c *Client) query(ctx context.Context, e Exchanger, server string, timeout 
 		return addr, legacy, unmatched, nil
 	}
 	return netip.AddrPort{}, false, unmatched, ErrNoMatch
+}
+
+// carriesTransactionID reports whether a datagram holds our transaction id where
+// a STUN header keeps it. It says nothing else about the datagram's validity.
+func carriesTransactionID(msg []byte, txid TransactionID) bool {
+	return len(msg) >= headerBytes && [transactionIDBytes]byte(msg[8:headerBytes]) == txid
 }
 
 // TransactionID is the 96-bit per-request nonce.

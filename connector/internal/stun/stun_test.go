@@ -444,6 +444,68 @@ func TestObserveSkipsSpoofedResponses(t *testing.T) {
 	}
 }
 
+// A datagram that is not even well-formed STUN cannot carry our transaction id,
+// so it is as unattributable as a spoofed reply: it is skipped and counted, and
+// the genuine reply behind it is still accepted. Ending the query on it would
+// report a working server as "malformed response".
+func TestObserveSkipsUnattributableMalformedDatagrams(t *testing.T) {
+	want := netip.MustParseAddrPort("203.0.113.9:7000")
+	_, other, err := NewBindingRequest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	badCookie := EncodeBindingSuccess(other, want, true)
+	badCookie[4] ^= 0xFF
+	junk := [][]byte{
+		{0x16, 0xfe, 0xfd},        // shorter than a header
+		badCookie,                 // not STUN, and not our id
+		make([]byte, headerBytes), // header-sized zeros
+	}
+	attempts := 0
+	fake := &fakeExchanger{respond: func(server string, request []byte) ([]byte, error) {
+		attempts++
+		if attempts <= len(junk) {
+			return junk[attempts-1], nil
+		}
+		txid, _ := RequestTransactionID(request)
+		return EncodeBindingSuccess(txid, want, true), nil
+	}}
+	c := &Client{Servers: []string{"a.example:3478"},
+		NewExchanger: func() (Exchanger, error) { return fake, nil }}
+	result, err := c.Observe(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	obs := result.Observations[0]
+	if obs.Error != "" || result.Reflexive != want {
+		t.Fatalf("observation = %+v, want %v after the junk is skipped", obs, want)
+	}
+	if obs.Unmatched != len(junk) {
+		t.Fatalf("unmatched = %d, want %d", obs.Unmatched, len(junk))
+	}
+}
+
+// A malformed reply that DOES carry our transaction id is the server's own
+// answer, so it stays final: skipping it would wait out the deadline for a
+// second reply the server will never send and hide the real fault.
+func TestObserveKeepsMalformedReplyToOurTransactionFinal(t *testing.T) {
+	fake := &fakeExchanger{respond: func(server string, request []byte) ([]byte, error) {
+		txid, _ := RequestTransactionID(request)
+		reply := EncodeBindingSuccess(txid, netip.MustParseAddrPort("203.0.113.9:7000"), true)
+		return reply[:len(reply)-4], nil // truncated body, header still claims it all
+	}}
+	c := &Client{Servers: []string{"a.example:3478"},
+		NewExchanger: func() (Exchanger, error) { return fake, nil }}
+	result, err := c.Observe(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	obs := result.Observations[0]
+	if obs.Error != ErrMalformed.Error() || obs.Unmatched != 0 || len(fake.calls) != 1 {
+		t.Fatalf("observation = %+v after %d exchanges, want one final ErrMalformed", obs, len(fake.calls))
+	}
+}
+
 // The classification is only meaningful if both queries leave from ONE local
 // port, so Observe must construct exactly one exchanger however many servers it
 // queries.

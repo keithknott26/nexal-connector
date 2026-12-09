@@ -16,6 +16,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"nexal/connector/internal/config"
 )
 
 // ---- Connector status (host and link facts) --------------------------------
@@ -248,7 +250,12 @@ func (p FileProber) Probe(ctx context.Context) RuntimeProbe {
 	var pol ownerPolicy
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
-	if dec.Decode(&pol) != nil || !digestRE.MatchString(pol.PythonSHA256) || !digestRE.MatchString(pol.EntrySHA256) {
+	// The bridge that launches the runtime (runtimes/bridge LoadOwnerPolicy)
+	// refuses a policy with a repeated member or anything after the document.
+	// Decode alone takes the last duplicate and stops at the first value, so
+	// without this check the probe would call such a policy healthy -- and run
+	// its interpreter -- while every launch from it was refused.
+	if config.CheckJSONObject(raw) != nil || dec.Decode(&pol) != nil || !digestRE.MatchString(pol.PythonSHA256) || !digestRE.MatchString(pol.EntrySHA256) {
 		return fail(RuntimeProbeFailed, "The runtime owner policy is malformed.")
 	}
 	in := pol.Installation

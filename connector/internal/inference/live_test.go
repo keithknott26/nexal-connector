@@ -157,6 +157,45 @@ func TestFileProber(t *testing.T) {
 			return FileProber{OwnerPolicyPath: f.policy, Run: runnerReturning(strings.Replace(probeHealthy, "0.28.4", "0.30.0", 1), nil)}
 		}, nil, RuntimeVersionMismatch},
 	}
+	// rewritePolicy replaces the policy file with an edited copy of itself.
+	rewritePolicy := func(edit func(string) string) func(*testing.T, fixture) {
+		return func(t *testing.T, f fixture) {
+			b, err := os.ReadFile(f.policy)
+			if err != nil {
+				t.Fatal(err)
+			}
+			edited := edit(string(b))
+			if edited == string(b) {
+				t.Fatal("policy edit changed nothing")
+			}
+			if err := os.WriteFile(f.policy, []byte(edited), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	// The bridge refuses both of these policies, so the probe must not call
+	// them healthy -- and must not run the interpreter they name.
+	neverRun := func(f fixture) FileProber {
+		return FileProber{OwnerPolicyPath: f.policy, Run: func(context.Context, string, string) ([]byte, error) {
+			t.Error("the probe ran the interpreter of a policy the bridge refuses")
+			return []byte(probeHealthy), nil
+		}}
+	}
+	tests = append(tests, []struct {
+		name   string
+		setup  func(f fixture) FileProber
+		tamper func(t *testing.T, f fixture)
+		want   string
+	}{
+		{"second document after the policy", neverRun,
+			rewritePolicy(func(s string) string { return s + "\n" + s }), RuntimeProbeFailed},
+		{"stray text after the policy", neverRun,
+			rewritePolicy(func(s string) string { return s + "\ntrue" }), RuntimeProbeFailed},
+		{"repeated member", neverRun,
+			rewritePolicy(func(s string) string {
+				return strings.Replace(s, `"entry_sha256":`, `"entry_sha256":"`+strings.Repeat("0", 64)+`","entry_sha256":`, 1)
+			}), RuntimeProbeFailed},
+	}...)
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			f := writeFixture(t)

@@ -315,3 +315,47 @@ func TestMemoryObserverStopsOnCancellation(t *testing.T) {
 		t.Fatal("observer leaked after cancellation")
 	}
 }
+
+// A zoned IPv6 link-local endpoint is what two directly cabled Macs use and
+// pager.PrivateAddress accepts it, so IsLocal must be able to answer for one
+// instead of failing on the zone.
+func TestIsLocalReadsZonedLinkLocalEndpoint(t *testing.T) {
+	cidr := func(s string) net.Addr {
+		_, n, err := net.ParseCIDR(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n.IP = net.ParseIP(strings.Split(s, "/")[0])
+		return n
+	}
+	byZone := map[string][]net.Addr{
+		"":    {cidr("192.168.1.2/24"), cidr("fe80::1/64"), cidr("fe80::2/64")},
+		"en0": {cidr("192.168.1.2/24"), cidr("fe80::1/64")},
+		"en1": {cidr("fe80::2/64")},
+	}
+	addrsFor := func(zone string) ([]net.Addr, error) { return byZone[zone], nil }
+	for addr, want := range map[string]bool{
+		"[fe80::1%en0]:47811": true,
+		"[fe80::2%en0]:47811": false, // assigned, but to another interface
+		"[fe80::2%en1]:47811": true,
+		"[fe80::1%en9]:47811": false, // no such interface
+		"[fe80::1]:47811":     true,
+		"192.168.1.2:47811":   true,
+		"192.168.1.3:47811":   false,
+	} {
+		got, err := isLocal(addr, addrsFor)
+		if err != nil || got != want {
+			t.Errorf("isLocal(%q) = %v, %v; want %v", addr, got, err, want)
+		}
+	}
+	if _, err := isLocal("[fe80::zz%en0]:47811", addrsFor); err == nil {
+		t.Error("accepted a non-numeric zoned host")
+	}
+	// The real lookup: an interface that does not exist is not local, not an error.
+	if ok, err := IsLocal("[fe80::1%nexal-no-such-if0]:47811"); err != nil || ok {
+		t.Errorf("IsLocal on a missing interface = %v, %v", ok, err)
+	}
+	if err := ValidateEndpoint("[fe80::1%en0]:47811", false); err != nil {
+		t.Errorf("ValidateEndpoint refused a zoned link-local endpoint: %v", err)
+	}
+}

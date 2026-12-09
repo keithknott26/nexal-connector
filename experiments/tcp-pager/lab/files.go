@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"nexal/experiments/tcp-pager/pager"
@@ -66,10 +67,46 @@ func ValidateEndpoint(addr string, loopback bool) error {
 	return nil
 }
 
+// IsLocal reports whether the endpoint's address is assigned to this computer.
+//
+// pager.PrivateAddress accepts a zoned IPv6 link-local endpoint (fe80::1%en0)
+// on purpose: it is what two directly cabled Macs have. net.ParseIP rejects the
+// zone, so it is split off here as it is there; without that every such
+// endpoint failed as "numeric address required" on the donor and the receiver
+// alike. A zone names one interface, and the same link-local address may exist
+// on several, so a zoned endpoint is compared against that interface only.
 func IsLocal(addr string) (bool, error) {
+	return isLocal(addr, interfaceAddrs)
+}
+
+// interfaceAddrs lists the addresses of the interface a zone names (by name or
+// index, the two spellings Go resolves), or of every interface for no zone. A
+// zone naming no interface here has no addresses: it cannot be local.
+func interfaceAddrs(zone string) ([]net.Addr, error) {
+	if zone == "" {
+		return net.InterfaceAddrs()
+	}
+	iface, err := net.InterfaceByName(zone)
+	if err != nil {
+		index, e := strconv.Atoi(zone)
+		if e != nil || index < 1 {
+			return nil, nil
+		}
+		if iface, err = net.InterfaceByIndex(index); err != nil {
+			return nil, nil
+		}
+	}
+	return iface.Addrs()
+}
+
+func isLocal(addr string, addrsFor func(zone string) ([]net.Addr, error)) (bool, error) {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
 		return false, err
+	}
+	zone := ""
+	if i := strings.LastIndex(host, "%"); i >= 0 {
+		zone, host = host[i+1:], host[:i]
 	}
 	ip := net.ParseIP(host)
 	if ip == nil {
@@ -78,7 +115,7 @@ func IsLocal(addr string) (bool, error) {
 	if ip.IsLoopback() {
 		return true, nil
 	}
-	addrs, err := net.InterfaceAddrs()
+	addrs, err := addrsFor(zone)
 	if err != nil {
 		return false, err
 	}

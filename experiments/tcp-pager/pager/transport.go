@@ -322,6 +322,12 @@ func writeFull(w io.Writer, p []byte) error {
 // Numeric loopback/RFC1918/ULA/link-local only: no wildcard listener, DNS or
 // public route.
 //
+// The port must be numeric too. Go resolves a service name ("ssh", "https")
+// through its built-in table and /etc/services, so a named port would be a
+// lookup this check promises not to make, and one whose answer can differ
+// between the two Macs. Port 0 stays accepted: a listener may ask the OS to
+// choose.
+//
 // Link-local (169.254.0.0/16, fe80::/10) is accepted deliberately, and it is not
 // a loosening of this check. Two Macs cabled directly together -- a Thunderbolt
 // bridge or a straight Ethernet run, which is the topology this pager is FOR --
@@ -337,7 +343,7 @@ func writeFull(w io.Writer, p []byte) error {
 // still admits only an address belonging to one directly-reachable peer.
 func PrivateAddress(addr string) error {
 	host, port, err := net.SplitHostPort(addr)
-	if err != nil || port == "" {
+	if err != nil || !numericPort(port) {
 		return errors.New("use a numeric private IP:port")
 	}
 	// An IPv6 link-local address is only meaningful with its zone (fe80::1%en0),
@@ -361,4 +367,19 @@ func PrivateAddress(addr string) error {
 		return errors.New("interface zone is only valid on a link-local address")
 	}
 	return nil
+}
+
+// numericPort reports whether port is 1 to 5 decimal digits naming 0..65535.
+func numericPort(port string) bool {
+	if len(port) < 1 || len(port) > 5 {
+		return false
+	}
+	n := 0
+	for _, c := range []byte(port) {
+		if c < '0' || c > '9' {
+			return false
+		}
+		n = n*10 + int(c-'0')
+	}
+	return n <= 65535
 }

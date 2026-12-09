@@ -191,3 +191,28 @@ func TestPrivateAddressStillRejectsRoutableAndAmbiguous(t *testing.T) {
 		}
 	}
 }
+
+// A service name is resolved through Go's built-in table and /etc/services, so
+// "ssh" would be a lookup, not the numeric port the check promises. Dial would
+// otherwise have connected to port 22.
+func TestPrivateAddressRequiresNumericPort(t *testing.T) {
+	for _, addr := range []string{
+		"192.168.1.10:ssh",    // Service name.
+		"192.168.1.10:https",  // Service name.
+		"192.168.1.10:",       // Empty port.
+		"192.168.1.10:+47811", // Sign.
+		"192.168.1.10:-1",     // Negative.
+		"192.168.1.10:65536",  // Out of range.
+		"192.168.1.10:047811", // Six digits.
+		"192.168.1.10:4781a",  // Trailing letter.
+	} {
+		if err := PrivateAddress(addr); err == nil {
+			t.Errorf("PrivateAddress(%q) = nil, want rejected", addr)
+		}
+	}
+	for _, addr := range []string{"127.0.0.1:0", "192.168.1.10:1", "192.168.1.10:65535", "[fe80::1%en0]:00080"} {
+		if err := PrivateAddress(addr); err != nil {
+			t.Errorf("PrivateAddress(%q) = %v, want accepted", addr, err)
+		}
+	}
+}

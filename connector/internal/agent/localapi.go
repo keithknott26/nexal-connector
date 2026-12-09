@@ -122,24 +122,40 @@ func (a *Agent) Handler(adminToken string) (http.Handler, error) {
 			apiError(w, 403, "verified_tunnel_dispatch_not_integrated")
 			return
 		}
-		if r.URL.Path == "/v1/status" && r.Method == "GET" {
+		// /v1/status and /v1/peers are read-only; the Mac app polls /v1/peers to
+		// list the other Macs. A wrong method on either is answered here, with the
+		// Allow header a 405 must carry, rather than falling through to the
+		// commands below and being reported as a command that does not exist.
+		if r.URL.Path == "/v1/status" || r.URL.Path == "/v1/peers" {
+			if r.Method != http.MethodGet {
+				w.Header().Set("Allow", "GET")
+				apiError(w, 405, "method_not_allowed")
+				return
+			}
 			if r.ContentLength != 0 {
 				apiError(w, 400, "body_not_allowed")
+				return
+			}
+			if r.URL.Path == "/v1/peers" {
+				writeJSON(w, 200, a.PeersSnapshot())
 				return
 			}
 			writeJSON(w, 200, a.Snapshot())
 			return
 		}
-		// Read-only, like /v1/status: the Mac app polls it to list the other Macs.
-		if r.URL.Path == "/v1/peers" && r.Method == "GET" {
-			if r.ContentLength != 0 {
-				apiError(w, 400, "body_not_allowed")
-				return
-			}
-			writeJSON(w, 200, a.PeersSnapshot())
+		// Whether the path exists is settled before the method is judged: a path
+		// this connector does not serve is 404 whatever the method, so a client
+		// asking a connector older than itself for a newer read endpoint is told
+		// the endpoint is missing, not that GET is the wrong way to ask for it.
+		switch r.URL.Path {
+		case "/v1/accept-jobs", "/v1/pause", "/v1/resume", "/v1/cancel",
+			"/v1/share-while-active-on", "/v1/share-while-active-off":
+		default:
+			apiError(w, 404, "not_found")
 			return
 		}
-		if r.Method != "POST" {
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", "POST")
 			apiError(w, 405, "method_not_allowed")
 			return
 		}
@@ -170,9 +186,6 @@ func (a *Agent) Handler(adminToken string) (http.Handler, error) {
 			err = a.SetShareWhileActive(true)
 		case "/v1/share-while-active-off":
 			err = a.SetShareWhileActive(false)
-		default:
-			apiError(w, 404, "not_found")
-			return
 		}
 		if err != nil {
 			apiError(w, 500, "policy_persistence_failed")

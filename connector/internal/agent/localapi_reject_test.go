@@ -83,3 +83,44 @@ func TestLocalAPIPolicyAllowHeaderAndNonLoopbackPeer(t *testing.T) {
 		t.Fatalf("got %d %s, want 403 loopback_required", w.Code, w.Body.String())
 	}
 }
+
+// Every 405 names the methods the path does accept (RFC 9110 requires Allow on
+// a 405), and a path the connector does not serve is 404 whatever the method:
+// a GET for an endpoint this build lacks must not be reported as a wrong method.
+func TestLocalAPIMethodAndPathRejections(t *testing.T) {
+	a, _ := testAgent(t)
+	token := strings.Repeat("x", 64)
+	h, err := a.Handler(token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name, method, path string
+		code               int
+		errCode, allow     string
+	}{
+		{"status put", "PUT", "/v1/status", 405, "method_not_allowed", "GET"},
+		{"status post", "POST", "/v1/status", 405, "method_not_allowed", "GET"},
+		{"peers post", "POST", "/v1/peers", 405, "method_not_allowed", "GET"},
+		{"command get", "GET", "/v1/pause", 405, "method_not_allowed", "POST"},
+		{"command delete", "DELETE", "/v1/cancel", 405, "method_not_allowed", "POST"},
+		{"unknown get", "GET", "/v1/nope", 404, "not_found", ""},
+		{"unknown put", "PUT", "/v1/nope", 404, "not_found", ""},
+		{"unknown post", "POST", "/v1/nope", 404, "not_found", ""},
+		{"status prefix is not status", "GET", "/v1/status/x", 404, "not_found", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r := httptest.NewRequest(c.method, "http://127.0.0.1:8788"+c.path, nil)
+			r.RemoteAddr = "127.0.0.1:12345"
+			r.Header.Set("Authorization", "Bearer "+token)
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			if w.Code != c.code || !strings.Contains(w.Body.String(), `"code":"`+c.errCode+`"`) ||
+				w.Header().Get("Allow") != c.allow {
+				t.Fatalf("got %d %s Allow=%q, want %d %s Allow=%q",
+					w.Code, w.Body.String(), w.Header().Get("Allow"), c.code, c.errCode, c.allow)
+			}
+		})
+	}
+}

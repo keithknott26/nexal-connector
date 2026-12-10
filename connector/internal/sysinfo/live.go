@@ -25,7 +25,7 @@ func (b *limitedOutput) Write(p []byte) (int, error) {
 var cpuPattern = regexp.MustCompile(`CPU usage:\s*([0-9.]+)% user,\s*([0-9.]+)% sys,\s*([0-9.]+)% idle`)
 var idlePattern = regexp.MustCompile(`(?m)^\s*"HIDIdleTime"\s*=\s*([0-9]{1,20})\s*$`)
 var pagePattern = regexp.MustCompile(`page size of ([0-9]+) bytes`)
-var freePattern = regexp.MustCompile(`(?m)^Pages (?:free|speculative):\s*([0-9]+)\.`)
+var freePattern = regexp.MustCompile(`(?m)^Pages (free|speculative):\s*([0-9]+)\.`)
 
 func parseCPU(out []byte) *float64 {
 	matches := cpuPattern.FindAllSubmatch(out, -1)
@@ -50,9 +50,14 @@ func parseAvailable(out []byte, total uint64) *uint64 {
 	if err != nil || (size != 4096 && size != 16384) {
 		return nil
 	}
+	// Exactly one free and one speculative line: a repeated line of either kind
+	// would otherwise be counted twice and overstate available memory.
+	if string(counts[0][1]) == string(counts[1][1]) {
+		return nil
+	}
 	var n uint64
 	for _, m := range counts {
-		v, e := strconv.ParseUint(string(m[1]), 10, 64)
+		v, e := strconv.ParseUint(string(m[2]), 10, 64)
 		if e != nil || v > total/size {
 			return nil
 		}

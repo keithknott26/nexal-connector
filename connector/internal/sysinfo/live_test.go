@@ -125,6 +125,8 @@ func TestParseAvailableRejectsMalformedVMStat(t *testing.T) {
 	for name, out := range map[string]string{
 		"missing page size":     "Pages free: 10.\nPages speculative: 2.\n",
 		"missing speculative":   "page size of 16384 bytes\nPages free: 10.\n",
+		"repeated free":         "page size of 16384 bytes\nPages free: 10.\nPages free: 10.\n",
+		"repeated speculative":  "page size of 16384 bytes\nPages speculative: 2.\nPages speculative: 2.\n",
 		"unsupported page":      "page size of 8192 bytes\nPages free: 10.\nPages speculative: 2.\n",
 		"sum exceeds total":     "page size of 4096 bytes\nPages free: 262144.\nPages speculative: 262144.\n",
 		"overflowing page size": "page size of 99999999999999999999 bytes\nPages free: 1.\nPages speculative: 1.\n",

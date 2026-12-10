@@ -9,6 +9,9 @@ import (
 func TestRedactSecrets(t *testing.T) {
 	cases := []struct{ name, in, want string }{
 		{"bearer", "Authorization: Bearer abc.def-123", "Authorization: Bearer [redacted]"},
+		{"basic auth", "Authorization: Basic dXNlcjpwdw==", "Authorization: Basic [redacted]"},
+		{"proxy basic auth", "proxy-authorization: basic dXNlcjpwdw== x", "proxy-authorization: basic [redacted] x"},
+		{"json basic auth", `{"Authorization":"Basic dXNlcjpwdw=="}`, `{"Authorization":"Basic [redacted]"}`},
 		{"url userinfo", "dial https://user:pw@host/x", "dial https://[redacted]@host/x"},
 		{"json secret", `{"api_key":"hunter2"}`, `{"api_key"` + `:"[redacted]"}`},
 		{"kv password", "password=hunter2 next", `password="[redacted]" next`},
@@ -29,6 +32,7 @@ func TestRedactKeepsHarmlessText(t *testing.T) {
 		"password: null",
 		"secret=12345",
 		"plain log line with no secrets",
+		"basic setup done",
 		strings.Repeat("a", 40), // long run without digits is not key-like
 	} {
 		if got := Redact(in); got != in {

@@ -15,6 +15,7 @@ import (
 func Redact(s string) string {
 	s = privateKeyBlock.ReplaceAllString(s, "[redacted private key]")
 	s = bearer.ReplaceAllString(s, "${1}[redacted]")
+	s = basicAuth.ReplaceAllString(s, "${1}[redacted]")
 	s = urlUserinfo.ReplaceAllString(s, "://[redacted]@")
 	s = secretField.ReplaceAllStringFunc(s, func(m string) string {
 		sub := secretField.FindStringSubmatch(m)
@@ -41,7 +42,11 @@ func Redact(s string) string {
 var (
 	privateKeyBlock = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----`)
 	bearer          = regexp.MustCompile(`(?i)(bearer\s+)[A-Za-z0-9._~+/=-]+`)
-	urlUserinfo     = regexp.MustCompile(`://[^/\s:@"]+:[^/\s@"]+@`)
+	// Basic credentials are only base64 of user:password, usually too short
+	// for longRun to catch. Matched only after an Authorization header name
+	// (Proxy-Authorization included), so prose such as "basic setup" is kept.
+	basicAuth   = regexp.MustCompile(`(?i)(authorization\\?"?\s*[:=]\s*\\?"?basic\s+)[A-Za-z0-9+/=]+`)
+	urlUserinfo = regexp.MustCompile(`://[^/\s:@"]+:[^/\s@"]+@`)
 	// A key whose name says it holds a secret, in JSON ("key":"v") or k=v form.
 	// The quotes may be backslash-escaped (\"key\":\"v\"): that is how a JSON
 	// body looks once slog has written it as a string attribute, which is the

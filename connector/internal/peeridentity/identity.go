@@ -1,16 +1,3 @@
-package peeridentity
-
-import (
-	"context"
-	"crypto/ed25519"
-	"encoding/base64"
-	"errors"
-	"strings"
-
-	"nexal/connector/internal/config"
-	"nexal/connector/internal/pool"
-)
-
 // Package peeridentity is the "reviewed credential/key recovery policy" that
 // internal/pool/identity.go defers to when it says Identity keys are
 // "intentionally not automatically persisted or exported". pool generates and
@@ -35,6 +22,18 @@ import (
 // This split is why there is no combined "identity file" on disk: the two
 // halves have opposite disclosure requirements, and storing them together
 // invites code that reads the pair when it only needed the public half.
+package peeridentity
+
+import (
+	"context"
+	"crypto/ed25519"
+	"encoding/base64"
+	"errors"
+	"strings"
+
+	"nexal/connector/internal/config"
+	"nexal/connector/internal/pool"
+)
 
 // peerKeySecret is the Secrets name for this host's peer private key. The
 // "peer-" prefix keeps it from ever colliding with the admin token, and means a

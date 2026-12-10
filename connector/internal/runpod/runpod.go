@@ -99,6 +99,9 @@ type Result struct {
 var idPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 var modelPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,95}/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$`)
 var gpuPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 ._-]{1,63}$`)
+var quantPattern = regexp.MustCompile(`^[a-z0-9_]{2,24}$`)
+var cudaPattern = regexp.MustCompile(`^1[0-9]\.[0-9]$`)
+var imagePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9./_-]*:[A-Za-z0-9._-]+$`)
 
 // ValidID reports whether s looks like a RunPod resource id; it is used before an id goes into a URL path.
 func ValidID(s string) bool { return idPattern.MatchString(s) }
@@ -115,7 +118,7 @@ func (s Spec) validate() error {
 	if !ValidModel(s.Model) {
 		return errors.New("the model must be a Hugging Face id like owner/name")
 	}
-	if s.Quantization != "" && !regexp.MustCompile(`^[a-z0-9_]{2,24}$`).MatchString(s.Quantization) {
+	if s.Quantization != "" && !quantPattern.MatchString(s.Quantization) {
 		return errors.New("invalid quantization")
 	}
 	if len(s.GPUTypes) == 0 || len(s.GPUTypes) > 12 {
@@ -138,10 +141,10 @@ func (s Spec) validate() error {
 	if s.IdleSeconds < 0 || s.IdleSeconds > 3600 {
 		return errors.New("idle seconds must be 0-3600")
 	}
-	if s.MinCUDA != "" && !regexp.MustCompile(`^1[0-9]\.[0-9]$`).MatchString(s.MinCUDA) {
+	if s.MinCUDA != "" && !cudaPattern.MatchString(s.MinCUDA) {
 		return errors.New("invalid minimum CUDA version")
 	}
-	if s.Image != "" && !regexp.MustCompile(`^[a-z0-9][a-z0-9./_-]*:[A-Za-z0-9._-]+$`).MatchString(s.Image) {
+	if s.Image != "" && !imagePattern.MatchString(s.Image) {
 		return errors.New("invalid worker image")
 	}
 	return nil

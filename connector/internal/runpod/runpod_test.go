@@ -444,3 +444,26 @@ func TestRejectedTemplateHidesTheHuggingFaceToken(t *testing.T) {
 		t.Fatalf("error = %v, want it to end %q", err, want)
 	}
 }
+
+func TestSpecAcceptsBoundaryOverrides(t *testing.T) {
+	good := []Spec{
+		{Model: "a/b", GPUTypes: []string{"NVIDIA A40"}, Image: "runpod/worker-v1-vllm:v2.30.1"},
+		{Model: "a/b", GPUTypes: []string{"NVIDIA A40"}, MinCUDA: "12.4"},
+		{Model: "a/b", GPUTypes: []string{"NVIDIA A40"}, Quantization: "gptq"},
+		{Model: "a/b", GPUTypes: []string{"NVIDIA A40"}, MaxModelLen: 1 << 20, DiskGB: 500, MaxWorkers: 10, IdleSeconds: 3600},
+	}
+	for i, s := range good {
+		if err := s.validate(); err != nil {
+			t.Fatalf("case %d should be accepted: %v", i, err)
+		}
+	}
+	for _, bad := range []string{"9.0", "12.10", "12"} {
+		s := Spec{Model: "a/b", GPUTypes: []string{"NVIDIA A40"}, MinCUDA: bad}
+		if s.validate() == nil {
+			t.Fatalf("MinCUDA %q should be rejected", bad)
+		}
+	}
+	if (Spec{Model: "a/b", GPUTypes: []string{"NVIDIA A40"}, Image: "runpod/worker"}).validate() == nil {
+		t.Fatal("an image without a tag should be rejected")
+	}
+}

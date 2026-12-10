@@ -2,6 +2,7 @@ package diaglog
 
 import (
 	"bytes"
+	"errors"
 	"log/slog"
 	"strings"
 	"testing"
@@ -58,5 +59,33 @@ func TestControllerFlushWritesPendingRepeat(t *testing.T) {
 	c.Flush()
 	if !strings.Contains(out.String(), "(repeated 2 times in") {
 		t.Fatalf("flush lost summary: %q", out.String())
+	}
+}
+
+type failOnceWriter struct {
+	failed bool
+	buf    bytes.Buffer
+}
+
+func (w *failOnceWriter) Write(p []byte) (int, error) {
+	if !w.failed {
+		w.failed = true
+		return 0, errors.New("disk full")
+	}
+	return w.buf.Write(p)
+}
+
+func TestDedupFailedWriteDoesNotOpenRun(t *testing.T) {
+	w := &failOnceWriter{}
+	d := NewDedup(w)
+	if _, err := d.Write([]byte("a\n")); err == nil {
+		t.Fatal("expected the underlying error")
+	}
+	if _, err := d.Write([]byte("a\n")); err != nil {
+		t.Fatalf("second write: %v", err)
+	}
+	d.Flush()
+	if got := w.buf.String(); got != "a\n" {
+		t.Fatalf("got %q, want the retried line written once with no repeat note", got)
 	}
 }

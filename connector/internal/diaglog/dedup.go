@@ -44,8 +44,15 @@ func (d *Dedup) Write(p []byte) (int, error) {
 		return len(p), nil
 	}
 	d.flushLocked()
+	n, err := d.w.Write(p)
+	if err != nil {
+		// The line did not land, so it must not open a run: otherwise the next
+		// identical line would be counted as a repeat of something never written.
+		d.key = nil
+		return n, err
+	}
 	d.key, d.start, d.last = k, now, now
-	return d.w.Write(p)
+	return n, nil
 }
 
 // Flush writes any pending repeat note.

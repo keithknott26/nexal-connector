@@ -181,7 +181,7 @@ func Dial(ctx context.Context, opts Options) (*Conn, error) {
 	}
 	for name, values := range opts.Header {
 		for _, v := range values {
-			if strings.ContainsAny(name, "\r\n: ") || strings.ContainsAny(v, "\r\n") {
+			if !validHeaderName(name) || strings.ContainsAny(v, "\r\n") {
 				return nil, errors.New("invalid websocket request header")
 			}
 		}
@@ -253,6 +253,27 @@ func Dial(ctx context.Context, opts Options) (*Conn, error) {
 	}
 	_ = conn.SetDeadline(time.Time{})
 	return c, nil
+}
+
+// validHeaderName reports whether name is an RFC 9110 §5.6.2 token, the only
+// shape a field name may take. Rejecting CR, LF and ':' alone (the earlier
+// rule) stopped header splitting but still let an empty name, a tab, a space
+// or a non-ASCII byte through, each of which would put a malformed line into
+// the upgrade request that a strict origin answers with an opaque 400.
+func validHeaderName(name string) bool {
+	if name == "" {
+		return false
+	}
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+		case strings.IndexByte("!#$%&'*+-.^_`|~", c) >= 0:
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func isHandshakeError(err error) bool {

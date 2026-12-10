@@ -280,6 +280,34 @@ func TestOriginPolicy(t *testing.T) {
 	}
 }
 
+// TestDialRejectsMalformedHeaderNames pins that a request header is refused
+// before any network activity: the error is the validation message, never a
+// dial failure, so the check cannot silently pass by way of an unreachable host.
+func TestDialRejectsMalformedHeaderNames(t *testing.T) {
+	bad := []http.Header{
+		{"": {"v"}},
+		{"X Y": {"v"}},
+		{"X\tY": {"v"}},
+		{"X:Y": {"v"}},
+		{"X\r\nY": {"v"}},
+		{"X(Y)": {"v"}},
+		{"Ünicode": {"v"}},
+		{"X": {"a\r\nInjected: 1"}},
+		{"X": {"a\nb"}},
+	}
+	for _, h := range bad {
+		_, err := Dial(context.Background(), Options{URL: "https://127.0.0.1:1/x", Header: h, HandshakeTimeout: time.Second})
+		if err == nil || err.Error() != "invalid websocket request header" {
+			t.Errorf("Dial with header %q: got %v, want the header validation error", h, err)
+		}
+	}
+	for _, name := range []string{"Authorization", "X-Nexal-Host", "x_custom.v1", "A!#$%&'*+-.^_`|~9"} {
+		if !validHeaderName(name) {
+			t.Errorf("validHeaderName(%q) = false; want true", name)
+		}
+	}
+}
+
 func TestTLSUpgrade(t *testing.T) {
 	srv := httptest.NewTLSServer(upgradeHandler(t, serverOpts{}, func(p *peer) {
 		p.frame(true, opText, []byte("over tls"))

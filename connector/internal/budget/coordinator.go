@@ -163,7 +163,10 @@ func (c *HTTPCoordinator) call(ctx context.Context, method string, body []byte) 
 		OfflineFloorBytesPerSecond: wire.OfflineFloorBytesPerSecond,
 		WindowDays:                 wire.Window.Days, Exhausted: wire.Exhausted,
 	}
-	if window.WindowDays == 0 {
+	// A missing window reads as 0, and a negative one is nonsense; neither describes a
+	// real accounting period, so both fall back to the coordinator's documented default
+	// rather than leaking an impossible length into the Window callers see.
+	if window.WindowDays <= 0 {
 		window.WindowDays = WindowDays
 	}
 	return window, nil

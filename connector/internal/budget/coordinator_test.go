@@ -262,3 +262,21 @@ func TestHTTPCoordinatorRefusesRedirects(t *testing.T) {
 		}
 	}
 }
+
+// A payload that omits the window, or carries a non-positive length, must come back with
+// the documented default rather than an impossible accounting period.
+func TestHTTPCoordinatorDefaultsAMissingOrNonPositiveWindowLength(t *testing.T) {
+	for _, window := range []string{``, `,"window":{"days":0}`, `,"window":{"days":-7}`} {
+		payload := `{"limitBytes":1000,"usedBytes":10,"remainingBytes":990` + window + `}`
+		coordinator, _ := devCoordinator(t, func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(payload))
+		})
+		got, err := coordinator.Window(context.Background())
+		if err != nil {
+			t.Fatalf("%s: Window: %v", payload, err)
+		}
+		if got.WindowDays != WindowDays {
+			t.Fatalf("%s: window length %d, want the default %d", payload, got.WindowDays, WindowDays)
+		}
+	}
+}

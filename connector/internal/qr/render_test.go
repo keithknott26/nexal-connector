@@ -96,6 +96,44 @@ func TestInvertIsTheExactComplement(t *testing.T) {
 	}
 }
 
+// The half-block form packs two module rows per line, so a symbol with an odd
+// padded height leaves the last line's lower half below the symbol. That half is
+// paper in both polarities: blank when ink is dark, drawn when inverted. Every
+// other cell must be the glyph-wise complement of the normal rendering.
+func TestUnicodeInvertIsTheComplementIncludingThePaddingRow(t *testing.T) {
+	code := testCode(t)
+	padded := code.Size + 2*QuietZone
+	if padded%2 == 0 {
+		t.Fatalf("padded size %d is even; every QR size is odd, so this cannot happen", padded)
+	}
+	normal := strings.Split(strings.TrimRight(code.Terminal(Style{}), "\n"), "\n")
+	inverted := strings.Split(strings.TrimRight(code.Terminal(Style{Invert: true}), "\n"), "\n")
+	if len(normal) != len(inverted) {
+		t.Fatalf("normal has %d lines, inverted %d", len(normal), len(inverted))
+	}
+	complement := map[rune]rune{'█': ' ', ' ': '█', '▀': '▄', '▄': '▀'}
+	last := len(normal) - 1
+	for i := 0; i < last; i++ {
+		n, v := []rune(normal[i]), []rune(inverted[i])
+		if len(n) != len(v) {
+			t.Fatalf("line %d: %d cells normal, %d inverted", i, len(n), len(v))
+		}
+		for j := range n {
+			if complement[n[j]] != v[j] {
+				t.Fatalf("line %d cell %d: inverted %q is not the complement of %q", i, j, v[j], n[j])
+			}
+		}
+	}
+	// The last line's upper half is quiet zone and its lower half is padding:
+	// both paper, so nothing is drawn normally and a full block when inverted.
+	if want := strings.Repeat(" ", padded); normal[last] != want {
+		t.Fatalf("normal last line = %q, want all blank", normal[last])
+	}
+	if want := strings.Repeat("█", padded); inverted[last] != want {
+		t.Fatalf("inverted last line = %q, want all full blocks", inverted[last])
+	}
+}
+
 func TestRowsMatchTheModuleMatrix(t *testing.T) {
 	code := testCode(t)
 	rows := code.Rows()

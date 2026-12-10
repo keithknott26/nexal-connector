@@ -175,8 +175,16 @@ func (s *Server) OpenSlot(ctx context.Context, tunnelAddr string, port int, wind
 	if s.slots == nil {
 		s.slots = map[int]net.Listener{}
 	}
+	// A listener already filed under this port is on a different address (the same address
+	// would have failed with EADDRINUSE above): the tunnel address changed while it was open.
+	// Overwriting the entry without closing it would orphan it, since neither Stop nor its
+	// window timer could find it any more, and it would keep serving on the stale address.
+	stale := s.slots[port]
 	s.slots[port] = ln
 	s.mu.Unlock()
+	if stale != nil {
+		_ = stale.Close()
+	}
 	go s.serve(ctx, ln, true)
 	time.AfterFunc(window, func() { s.stopIf(ln) })
 	return nil

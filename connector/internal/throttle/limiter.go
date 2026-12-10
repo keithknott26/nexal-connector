@@ -170,6 +170,9 @@ func (l *Limiter) Wait(ctx context.Context, n int64) error {
 	}
 }
 
+// errInvalidWrite reports an underlying writer that returned an impossible count.
+var errInvalidWrite = errors.New("shaped writer: underlying writer returned an invalid count")
+
 // Writer shapes writes to an underlying stream. The context lives in the struct
 // because io.Writer has no context parameter and a shaped upload must still be
 // cancellable; construct one per transfer with that transfer's context.
@@ -210,6 +213,12 @@ func (s *Writer) Write(p []byte) (int, error) {
 			return written, err
 		}
 		n, err := s.w.Write(p[written : written+int(chunk)])
+		if n < 0 || int64(n) > chunk {
+			// The same guard io.Copy applies: a count outside [0, chunk] breaks the
+			// io.Writer contract, and passing it on would report more bytes than
+			// len(p), or a negative total, to a caller that trusts the number.
+			return written, errInvalidWrite
+		}
 		written += n
 		if err != nil {
 			return written, err

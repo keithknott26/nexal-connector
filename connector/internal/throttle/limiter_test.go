@@ -280,3 +280,32 @@ func TestShapedReaderZeroLengthAndCancelledReads(t *testing.T) {
 		t.Fatalf("the source was read despite cancellation; %d bytes left, want 4", src.Len())
 	}
 }
+
+// countingWriter reports a fixed count regardless of what it was handed, which is
+// how a buggy sink breaks the io.Writer contract.
+type countingWriter struct{ n int }
+
+func (c countingWriter) Write([]byte) (int, error) { return c.n, nil }
+
+// An impossible count from the sink must not leak out of the shaper: io.Copy and
+// every other caller trust 0 <= n <= len(p), so an inflated or negative total would
+// corrupt their accounting instead of failing loudly.
+func TestShapedWriterRefusesAnInvalidCountFromTheSink(t *testing.T) {
+	for _, n := range []int{-1, 65} {
+		limiter, _ := NewLimiter(0, 64, newFakeClock())
+		w, _ := NewWriter(context.Background(), countingWriter{n: n}, limiter)
+		got, err := w.Write(make([]byte, 100))
+		if !errors.Is(err, errInvalidWrite) {
+			t.Fatalf("sink count %d: err = %v, want errInvalidWrite", n, err)
+		}
+		if got != 0 {
+			t.Fatalf("sink count %d: reported %d bytes written, want 0", n, got)
+		}
+	}
+	// A short but valid count still surfaces as io.ErrShortWrite with the true total.
+	limiter, _ := NewLimiter(0, 64, newFakeClock())
+	w, _ := NewWriter(context.Background(), countingWriter{n: 10}, limiter)
+	if got, err := w.Write(make([]byte, 100)); !errors.Is(err, io.ErrShortWrite) || got != 10 {
+		t.Fatalf("short sink: (%d, %v), want (10, io.ErrShortWrite)", got, err)
+	}
+}

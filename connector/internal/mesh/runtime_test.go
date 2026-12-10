@@ -93,3 +93,32 @@ func TestNewRuntimeProviderWiresProductionDefaults(t *testing.T) {
 		t.Errorf("Now() is not the wall clock: skew %v", d)
 	}
 }
+
+func TestRuntimeSnapshotDefaultsAndSuccess(t *testing.T) {
+	if s := (RuntimeProvider{}).Snapshot(); s.Lifecycle != LifecycleUnavailable || s.ProviderAvailable {
+		t.Fatalf("nil Run should be unavailable: %+v", s)
+	}
+	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	var deadline time.Duration
+	p := RuntimeProvider{
+		Now: func() time.Time { return at },
+		Run: func(ctx context.Context) ([]byte, error) {
+			d, ok := ctx.Deadline()
+			if !ok {
+				t.Fatal("status poll must carry a deadline")
+			}
+			deadline = time.Until(d)
+			return []byte(sample), nil
+		},
+	}
+	s := p.Snapshot()
+	if deadline <= 4*time.Second || deadline > 5*time.Second {
+		t.Fatalf("zero Timeout should default to 5s, got %v", deadline)
+	}
+	if !s.ProviderAvailable || s.Lifecycle != LifecycleConnected || len(s.Peers) != 1 {
+		t.Fatalf("%+v", s)
+	}
+	if s.UpdatedAt != FreshRFC3339(at) {
+		t.Fatalf("UpdatedAt %q should come from the injected clock", s.UpdatedAt)
+	}
+}

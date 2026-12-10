@@ -21,7 +21,7 @@ func TestValidateName(t *testing.T) {
 	}
 }
 
-func TestMeshAddress(t *testing.T) {
+func TestMeshPrefixSingleAddress(t *testing.T) {
 	cases := map[string]bool{
 		"10.1.2.3":        true,
 		"172.16.0.1":      true,
@@ -35,8 +35,9 @@ func TestMeshAddress(t *testing.T) {
 		"2001:db8::1":     false,
 	}
 	for s, want := range cases {
-		if got := meshAddress(netip.MustParseAddr(s)); got != want {
-			t.Errorf("meshAddress(%s) = %v, want %v", s, got, want)
+		a := netip.MustParseAddr(s)
+		if got := meshPrefix(netip.PrefixFrom(a, a.BitLen())); got != want {
+			t.Errorf("meshPrefix(%s) = %v, want %v", s, got, want)
 		}
 	}
 }

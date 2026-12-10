@@ -163,22 +163,36 @@ func (c Config) Validate() error {
 	}
 	for _, raw := range c.MeshCIDRs {
 		p, err := netip.ParsePrefix(raw)
-		if err != nil || p != p.Masked() || !meshAddress(p.Addr()) {
+		if err != nil || p != p.Masked() || !meshPrefix(p) {
 			return fmt.Errorf("Time Machine mesh CIDR %q must be a canonical private prefix", raw)
 		}
 	}
 	return nil
 }
 
-func meshAddress(a netip.Addr) bool {
-	if a.IsPrivate() {
-		return true
+// meshRanges are the address blocks a mesh CIDR may fall within: RFC 1918 and
+// RFC 4193 private space (what netip's IsPrivate reports), plus RFC 6598 shared
+// address space, which is commonly allocated to overlay meshes. It is not
+// globally routable, even though netip correctly does not call it "private".
+var meshRanges = []netip.Prefix{
+	netip.MustParsePrefix("10.0.0.0/8"),
+	netip.MustParsePrefix("172.16.0.0/12"),
+	netip.MustParsePrefix("192.168.0.0/16"),
+	netip.MustParsePrefix("100.64.0.0/10"),
+	netip.MustParsePrefix("fc00::/7"),
+}
+
+// meshPrefix reports whether every address in p lies inside one mesh range.
+// Checking only p's first address is not enough: 10.0.0.0/7 starts in private
+// space but also covers the public 11.0.0.0/8, and RenderSambaShare writes the
+// prefix verbatim into "hosts allow".
+func meshPrefix(p netip.Prefix) bool {
+	for _, r := range meshRanges {
+		if p.Bits() >= r.Bits() && r.Contains(p.Addr()) {
+			return true
+		}
 	}
-	// RFC 6598 shared address space is commonly allocated to overlay meshes. It
-	// is not globally routable, even though netip correctly does not call it RFC
-	// 1918 "private" space.
-	cgnat := netip.MustParsePrefix("100.64.0.0/10")
-	return a.Is4() && cgnat.Contains(a)
+	return false
 }
 
 // safeMountPath refuses a path that could not sit on one smb.conf line as

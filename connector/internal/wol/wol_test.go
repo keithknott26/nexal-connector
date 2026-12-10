@@ -448,3 +448,28 @@ func TestParsersRejectOversizeOutput(t *testing.T) {
 		t.Fatalf("oversize networksetup output yielded %v, want nil", got)
 	}
 }
+
+func TestSendDetailedSendsARepeatedMACOnce(t *testing.T) {
+	udp := &fakeUDP{}
+	withFakes(t, []ifaceV4{{Name: "en0", Flags: net.FlagUp | net.FlagBroadcast,
+		Prefix: netip.MustParsePrefix("192.168.1.23/24")}}, nil, udp)
+	a, _ := ParseMAC("3c:22:fb:01:02:03")
+	same, _ := ParseMAC("3C-22-FB-01-02-03")
+	b, _ := ParseMAC("3c:22:fb:01:02:04")
+	rep, err := SendDetailed([]net.HardwareAddr{a, same, b, a})
+	if err != nil {
+		t.Fatalf("SendDetailed: %v", err)
+	}
+	if len(rep.MACs) != 2 || rep.MACs[0] != MaskMAC(a) || rep.MACs[1] != MaskMAC(b) {
+		t.Fatalf("report MACs = %v; want the two distinct addresses in order", rep.MACs)
+	}
+	// 2 distinct MACs x (1 directed + 1 limited).
+	if len(udp.sent) != 4 {
+		t.Fatalf("sent %d packets, want 4: %v", len(udp.sent), udp.sent)
+	}
+	for _, at := range rep.Attempts {
+		if at.Packets != 2 {
+			t.Fatalf("attempt %+v sent %d packets; want 2", at, at.Packets)
+		}
+	}
+}

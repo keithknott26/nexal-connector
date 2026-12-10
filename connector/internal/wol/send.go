@@ -91,7 +91,7 @@ var limitedBroadcast = netip.AddrFrom4([4]byte{255, 255, 255, 255})
 
 // SendDetailed broadcasts a magic packet for each MAC to UDP port 9 on the directed
 // broadcast address of every usable IPv4 interface, and to the limited broadcast
-// 255.255.255.255. With bindPerInterface each interface uses its own socket so the
+// 255.255.255.255. A MAC listed more than once is sent (and reported) once. With bindPerInterface each interface uses its own socket so the
 // packet is sent from, and out of, that interface; the report says which.
 func SendDetailed(macs []net.HardwareAddr) (Report, error) {
 	rep := Report{Attempts: []Attempt{}, Skipped: []Skipped{}}
@@ -99,11 +99,18 @@ func SendDetailed(macs []net.HardwareAddr) (Report, error) {
 		return rep, fmt.Errorf("wake needs 1 to %d MAC addresses", MaxMACs)
 	}
 	packets := make([][]byte, 0, len(macs))
+	built := make(map[string]bool, len(macs))
 	for _, m := range macs {
 		p, err := BuildMagicPacket(m)
 		if err != nil {
 			return rep, err
 		}
+		// A relayed wake.request may name one NIC twice (aa:bb.. and AA-BB.. parse to the
+		// same bytes); its packet goes out once, not once per spelling.
+		if built[string(m)] {
+			continue
+		}
+		built[string(m)] = true
 		packets = append(packets, p)
 		rep.MACs = append(rep.MACs, MaskMAC(m))
 	}

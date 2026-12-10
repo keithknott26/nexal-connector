@@ -917,6 +917,64 @@ func TestUDPExchangerIgnoresDatagramsFromOtherSources(t *testing.T) {
 	}
 }
 
+// A datagram from the server's host but another port is not the server's reply
+// either: it is skipped inside one exchange (no request is re-sent) and the
+// genuine reply from the queried port that follows it is returned.
+func TestUDPExchangerIgnoresDatagramsFromOtherPortsOnServerHost(t *testing.T) {
+	target, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Skipf("UDP loopback unavailable: %v", err)
+	}
+	defer target.Close()
+	sibling, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Skipf("UDP loopback unavailable: %v", err)
+	}
+	defer sibling.Close()
+
+	e, err := NewUDPExchanger()
+	if err != nil {
+		t.Skipf("UDP socket unavailable in this sandbox: %v", err)
+	}
+	defer e.Close()
+
+	requests := make(chan int, 1)
+	go func() {
+		buf := make([]byte, maxMessageBytes)
+		_, from, err := target.ReadFromUDP(buf)
+		if err != nil {
+			return
+		}
+		_, _ = sibling.WriteToUDP([]byte("from-sibling-port"), from)
+		// Give the stray a head start so it is queued ahead of the real reply.
+		time.Sleep(50 * time.Millisecond)
+		_, _ = target.WriteToUDP([]byte("from-target"), from)
+		// Count any further request: a re-send would show up here.
+		n := 1
+		_ = target.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+		for {
+			if _, _, err := target.ReadFromUDP(buf); err != nil {
+				break
+			}
+			n++
+		}
+		requests <- n
+	}()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	got, err := e.Exchange(ctx, target.LocalAddr().String(), []byte{0})
+	if err != nil {
+		t.Fatalf("Exchange err = %v, want the target's reply", err)
+	}
+	if string(got) != "from-target" {
+		t.Fatalf("Exchange returned %q, want the reply from the queried port", got)
+	}
+	if n := <-requests; n != 1 {
+		t.Fatalf("server saw %d requests, want 1", n)
+	}
+}
+
 func TestRequestTransactionIDRejectsNonRequests(t *testing.T) {
 	req, txid, err := NewBindingRequest()
 	if err != nil {

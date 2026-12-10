@@ -258,8 +258,12 @@ func (u *udpExchanger) Exchange(ctx context.Context, server string, request []by
 		}
 		// Source-address filtering is a cheap first cut only. It is NOT the
 		// security property — address spoofing defeats it, which is why the
-		// transaction id check in Parse is the one that matters.
-		if !from.IP.Equal(target.IP) {
+		// transaction id check in Parse is the one that matters. The port is
+		// part of the source: a server answers from the transport address the
+		// request reached (RFC 5389 §7.3), so another port on the same host is
+		// a stranger too. Returning it would make the caller count it unmatched
+		// and call Exchange again, re-sending the request for every stray.
+		if !from.IP.Equal(target.IP) || from.Port != target.Port {
 			continue
 		}
 		out := make([]byte, n)

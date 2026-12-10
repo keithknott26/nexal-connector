@@ -56,6 +56,22 @@ func TestValidateAlsoListen(t *testing.T) {
 	}
 }
 
+// The server binds the canonical spelling of --host, so the same address among the extras must be
+// dropped however --host was written; otherwise a relay binds the server's own address and dials itself.
+func TestValidateAlsoListenDropsTheHostHoweverItIsSpelled(t *testing.T) {
+	for _, c := range []struct{ host, extra string }{
+		{"FD7A::1", "fd7a::1"},
+		{"fd7a:0:0:0:0:0:0:1", "fd7a::1"},
+		{"::ffff:127.0.0.1", "127.0.0.1"},
+		{"fd7a::1", "FD7A:0::1"},
+	} {
+		got, err := ValidateAlsoListen(c.host, []string{c.extra, "192.168.68.58"})
+		if err != nil || strings.Join(got, ",") != "192.168.68.58" {
+			t.Errorf("host %q, extra %q: got %v, %v", c.host, c.extra, got, err)
+		}
+	}
+}
+
 func TestShareAddressesClassifiesAndNeverOverlaps(t *testing.T) {
 	meshAddrs, lanAddrs := ShareAddresses()
 	_, cgnat, _ := net.ParseCIDR("100.64.0.0/10")

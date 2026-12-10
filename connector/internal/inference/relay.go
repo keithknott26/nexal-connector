@@ -95,7 +95,15 @@ func relayConn(ctx context.Context, in net.Conn, target string) {
 
 // ValidateAlsoListen checks extra addresses for `inference serve --also-listen`: each one specific IP
 // (never 0.0.0.0 or ::), not the server's own host, and no repeats.
+//
+// The host is compared in the same canonical spelling as the extras. ServeCommand binds the server to
+// net.ParseIP(host).String(), so a host written another way ("FD7A::1", "::ffff:127.0.0.1") would not
+// match the same address among the extras; a relay would then take the server's own address and port
+// first and forward every connection to itself.
 func ValidateAlsoListen(host string, extra []string) ([]string, error) {
+	if ip := net.ParseIP(host); ip != nil {
+		host = ip.String()
+	}
 	seen := map[string]bool{host: true}
 	var out []string
 	for _, a := range extra {

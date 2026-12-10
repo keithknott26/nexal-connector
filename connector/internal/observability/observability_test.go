@@ -405,3 +405,54 @@ func TestTransportKeepsEmptyRequestBodyRecognisable(t *testing.T) {
 		t.Fatalf("empty body sent with Content-Length %d, Transfer-Encoding %v; want 0 and none", s.length, s.encoding)
 	}
 }
+
+func TestComputeCompletionCountsOnlyOnce(t *testing.T) {
+	reader := sdkmetric.NewManualReader()
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	defer provider.Shutdown(context.Background())
+	m := provider.Meter("compute-test")
+	oldActive, oldStarted, oldCompleted, oldDuration := active, started, completed, workDuration
+	defer func() { active, started, completed, workDuration = oldActive, oldStarted, oldCompleted, oldDuration }()
+	active, _ = m.Int64UpDownCounter("active")
+	started, _ = m.Int64Counter("started")
+	completed, _ = m.Int64Counter("completed")
+	workDuration, _ = m.Float64Histogram("duration")
+	ctx := context.Background()
+	done := Compute(ctx)
+	done(false)
+	done(true) // a deferred second finish must not undercount active or recount the task
+	var data metricdata.ResourceMetrics
+	if err := reader.Collect(ctx, &data); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, scope := range data.ScopeMetrics {
+		for _, observed := range scope.Metrics {
+			seen[observed.Name] = true
+			switch observed.Name {
+			case "active":
+				if v := observed.Data.(metricdata.Sum[int64]).DataPoints[0].Value; v != 0 {
+					t.Fatalf("active = %d after one task finished twice; want 0", v)
+				}
+			case "completed":
+				points := observed.Data.(metricdata.Sum[int64]).DataPoints
+				if len(points) != 1 || points[0].Value != 1 {
+					t.Fatalf("completed points = %+v; want one count", points)
+				}
+				if v, ok := points[0].Attributes.Value("success"); !ok || v.AsBool() {
+					t.Fatal("first outcome (failure) was not the one recorded")
+				}
+			case "duration":
+				points := observed.Data.(metricdata.Histogram[float64]).DataPoints
+				if len(points) != 1 || points[0].Count != 1 {
+					t.Fatal("duration recorded more than once")
+				}
+			}
+		}
+	}
+	for _, name := range []string{"active", "completed", "duration"} {
+		if !seen[name] {
+			t.Fatalf("missing %s", name)
+		}
+	}
+}

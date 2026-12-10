@@ -141,15 +141,22 @@ func (b *countedBody) Read(p []byte) (int, error) {
 }
 
 // Compute starts only after admission and durable replay protection succeed.
+// Like ThreatScan and ExecutorCapacity, the returned completion func is
+// once-guarded: a second call (an early finish plus a deferred one) would
+// otherwise drive the active gauge below zero and count the task twice. The
+// first call's outcome is the one recorded.
 func Compute(ctx context.Context) func(bool) {
 	started.Add(ctx, 1)
 	active.Add(ctx, 1)
 	start := time.Now()
+	var once sync.Once
 	return func(success bool) {
-		active.Add(ctx, -1)
-		attrs := metric.WithAttributes(attribute.Bool("success", success))
-		completed.Add(ctx, 1, attrs)
-		workDuration.Record(ctx, time.Since(start).Seconds(), attrs)
+		once.Do(func() {
+			active.Add(ctx, -1)
+			attrs := metric.WithAttributes(attribute.Bool("success", success))
+			completed.Add(ctx, 1, attrs)
+			workDuration.Record(ctx, time.Since(start).Seconds(), attrs)
+		})
 	}
 }
 func PeerTransfer(ctx context.Context, direction string, n int64) {

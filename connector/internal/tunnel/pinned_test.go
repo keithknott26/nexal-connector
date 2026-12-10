@@ -108,6 +108,11 @@ func TestParsePinnedRejectsUnknownFieldsAndMalformedJSON(t *testing.T) {
 		"unknown field":  `{"version":"1","architecture":"arm64","bogus":true}`,
 		"malformed json": `{"version":`,
 		"empty":          ``,
+		// The provisioning script keeps the first occurrence of a key and Go the
+		// last, so a repeated key or an appended document would make them disagree.
+		"duplicate key":     `{"version":"1","sha256":"aa","sha256":"bb"}`,
+		"trailing document": `{"version":"1"}{"version":"2"}`,
+		"trailing garbage":  `{"version":"1"} x`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := parsePinned(raw); err == nil {

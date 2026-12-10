@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"runtime"
 	"strings"
 
@@ -50,7 +51,45 @@ func parsePinned(raw string) (pinned, error) {
 	if err := dec.Decode(&p); err != nil {
 		return p, fmt.Errorf("pinned.json: %w", err)
 	}
+	// scripts/setup-cloudflared-origin.sh reads each key with sed and keeps the
+	// FIRST occurrence anywhere in the file, while encoding/json keeps the LAST
+	// value of a repeated key and stops after the first document. Either shape --
+	// a key written twice, or a second document appended -- would let this
+	// package validate one sha256/sourceUrl while the script installs another,
+	// so both are refused rather than resolved one way or the other.
+	if _, err := dec.Token(); err != io.EOF {
+		return pinned{}, errors.New("pinned.json: unexpected data after the pin document")
+	}
+	if err := rejectDuplicateKeys(raw); err != nil {
+		return pinned{}, err
+	}
 	return p, nil
+}
+
+// rejectDuplicateKeys walks the top-level object's keys. It is only called once
+// the strict decode has succeeded, so raw is known to be a single JSON object.
+func rejectDuplicateKeys(raw string) error {
+	dec := json.NewDecoder(strings.NewReader(raw))
+	if _, err := dec.Token(); err != nil { // opening '{'
+		return fmt.Errorf("pinned.json: %w", err)
+	}
+	seen := map[string]bool{}
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return fmt.Errorf("pinned.json: %w", err)
+		}
+		key, _ := tok.(string)
+		if seen[key] {
+			return fmt.Errorf("pinned.json: key %q appears more than once", key)
+		}
+		seen[key] = true
+		var skip json.RawMessage
+		if err := dec.Decode(&skip); err != nil {
+			return fmt.Errorf("pinned.json: %w", err)
+		}
+	}
+	return nil
 }
 
 // checkArtifact reconciles version, asset and sourceUrl for arbitrary pin bytes, so

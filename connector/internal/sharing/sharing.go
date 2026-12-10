@@ -170,6 +170,11 @@ var (
 		}
 		return errors.New(text)
 	}
+	// systemsetupGrace is how long a zero exit from systemsetup is given to
+	// produce a listening port before the launchctl fallback runs. sshd is
+	// socket-activated, so launchd answers on port 22 as soon as the job is
+	// loaded; two seconds is slack, and it is spent only when SSH stayed off.
+	systemsetupGrace = 2 * time.Second
 	// euid is the effective user id, so the root check is testable.
 	euid = os.Geteuid
 	// platform is the operating system, so the macOS gate is testable.
@@ -208,7 +213,8 @@ func Status(ctx context.Context) (map[string]bool, error) {
 //
 // secure-shell prefers /usr/sbin/systemsetup, which is the documented control
 // and also records the owner's choice where System Settings shows it. That
-// command needs Full Disk Access on recent macOS, so launchctl is the fallback:
+// command needs Full Disk Access on recent macOS, so launchctl is the fallback,
+// taken when systemsetup fails OR exits 0 without the port coming up:
 // enable (clears the disabled override, which otherwise makes bootstrap a
 // no-op) then bootstrap (loads the daemon now, so nothing waits for a reboot).
 // screen-sharing has no systemsetup equivalent and uses the launchctl pair
@@ -234,7 +240,13 @@ func Enable(ctx context.Context, service string) error {
 	var err error
 	switch service {
 	case SecureShell:
-		if err = runRoot(ctx, "/usr/sbin/systemsetup", "-f", "-setremotelogin", "on"); err != nil {
+		err = runRoot(ctx, "/usr/sbin/systemsetup", "-f", "-setremotelogin", "on")
+		// A zero exit is believed only once the port answers: without Full Disk
+		// Access systemsetup exits 0 and leaves SSH off (see the package
+		// comment), which is exactly the case the fallback exists for. Falling
+		// back on a nonzero exit alone would skip it and report ErrNotListening
+		// for a service launchctl could have started.
+		if err != nil || (!waitListeningFor(ctx, service, systemsetupGrace) && ctx.Err() == nil) {
 			err = bootstrap(ctx, "system/com.openssh.sshd", "/System/Library/LaunchDaemons/ssh.plist")
 		}
 	case ScreenSharing:
@@ -267,7 +279,13 @@ func bootstrap(ctx context.Context, label, plist string) error {
 // elapses. It returns false when ctx ends, which Enable reports as a failure
 // rather than as success: a cancelled wait proves nothing.
 func waitListening(ctx context.Context, service string) bool {
-	deadline := time.Now().Add(EnableTimeout)
+	return waitListeningFor(ctx, service, EnableTimeout)
+}
+
+// waitListeningFor is waitListening with the window chosen by the caller. The
+// port is always probed at least once, so a window of zero is a single probe.
+func waitListeningFor(ctx context.Context, service string, window time.Duration) bool {
+	deadline := time.Now().Add(window)
 	for {
 		if listening(ctx, port(service)) {
 			return true

@@ -23,8 +23,12 @@ type stub struct {
 
 func install(t *testing.T, s *stub) {
 	t.Helper()
-	oldListening, oldRun, oldEUID, oldPlatform := listening, runRoot, euid, platform
-	t.Cleanup(func() { listening, runRoot, euid, platform = oldListening, oldRun, oldEUID, oldPlatform })
+	oldListening, oldRun, oldEUID, oldPlatform, oldGrace := listening, runRoot, euid, platform, systemsetupGrace
+	t.Cleanup(func() {
+		listening, runRoot, euid, platform, systemsetupGrace = oldListening, oldRun, oldEUID, oldPlatform, oldGrace
+	})
+	// One probe, no real sleep: the stub's ports change only when a command runs.
+	systemsetupGrace = 0
 	if s.open == nil {
 		s.open = map[string]bool{}
 	}
@@ -227,6 +231,40 @@ func TestEnableSecureShellPrefersSystemsetupAndFallsBackToLaunchctl(t *testing.T
 		if s2.calls[i] != want[i] {
 			t.Fatalf("call %d = %q, want %q", i, s2.calls[i], want[i])
 		}
+	}
+}
+
+// Without Full Disk Access systemsetup exits 0 and leaves SSH off. That is the
+// case the launchctl fallback exists for, so a zero exit with a closed port
+// must still reach it.
+func TestEnableSecureShellFallsBackWhenSystemsetupExitsZeroButSSHStaysOff(t *testing.T) {
+	s := &stub{uid: 0, goos: "darwin", opens: map[string]string{"/bin/launchctl bootstrap": "22"}}
+	install(t, s)
+	if err := Enable(context.Background(), SecureShell); err != nil {
+		t.Fatalf("enable = %v, want the launchctl fallback to bring SSH up", err)
+	}
+	want := []string{
+		"/usr/sbin/systemsetup -f -setremotelogin on",
+		"/bin/launchctl enable system/com.openssh.sshd",
+		"/bin/launchctl bootstrap system /System/Library/LaunchDaemons/ssh.plist",
+	}
+	if strings.Join(s.calls, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("calls = %v, want %v", s.calls, want)
+	}
+}
+
+// A cancelled wait proves nothing about systemsetup, so it must not be read as
+// "SSH stayed off" and spend two more privileged commands on a dead context.
+func TestEnableSecureShellDoesNotFallBackWhenTheContextEnded(t *testing.T) {
+	s := &stub{uid: 0, goos: "darwin"}
+	install(t, s)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := Enable(ctx, SecureShell); !errors.Is(err, ErrNotListening) {
+		t.Fatalf("enable = %v, want ErrNotListening", err)
+	}
+	if len(s.calls) != 1 {
+		t.Fatalf("calls = %v, want systemsetup only", s.calls)
 	}
 }
 

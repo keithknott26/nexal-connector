@@ -167,6 +167,15 @@ func (r *Rendezvous) Refresh(ctx context.Context) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err != nil {
+		if errors.Is(ctx.Err(), context.Canceled) {
+			// The caller abandoned the poll (shutdown, or Run's context ending);
+			// the coordinator never got to answer, so this says nothing about its
+			// availability. Recording it would mark a healthy set stale and back
+			// off the next poll for an outage that did not happen. A deadline is
+			// deliberately not excluded: a coordinator that hangs past the
+			// caller's timeout is a real failure.
+			return err
+		}
 		r.failures++
 		r.lastErr = err.Error()
 		return err
@@ -233,7 +242,9 @@ func (r *Rendezvous) AllowedPeers() []string {
 // started agent does not wait a full interval to learn who its peers are.
 func (r *Rendezvous) Run(ctx context.Context) {
 	for {
-		if err := r.Refresh(ctx); err != nil && errors.Is(err, context.Canceled) {
+		// ctx.Err, not err: internal/client scrubs transport errors, so the
+		// returned error need not wrap context.Canceled.
+		if err := r.Refresh(ctx); err != nil && ctx.Err() != nil {
 			return
 		}
 		timer := time.NewTimer(r.wait())

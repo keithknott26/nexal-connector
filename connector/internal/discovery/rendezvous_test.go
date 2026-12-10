@@ -285,3 +285,35 @@ func TestDefaultDirectoryPollHasOneMinuteFloor(t *testing.T) {
 		}
 	}
 }
+
+// A poll the caller cancelled is not evidence of a coordinator outage, even when
+// the source's error has been scrubbed and no longer wraps context.Canceled.
+func TestCancelledPollIsNotRecordedAsAFailure(t *testing.T) {
+	now := time.Unix(1700000000, 0)
+	source := &fakeSource{directory: directoryWith(client.DirectoryPeer{HostID: "mac2", Fingerprint: fpPeer})}
+	r := newTestRendezvous(t, source, &now, 0)
+	if err := r.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	source.err = errors.New("coordinator request failed")
+	if err := r.Refresh(ctx); err == nil {
+		t.Fatal("a cancelled poll reported success")
+	}
+	s := r.Snapshot()
+	if s.Failures != 0 || s.Stale || s.LastError != "" || len(s.Peers) != 1 {
+		t.Fatalf("a cancelled poll changed the snapshot: %+v", s)
+	}
+
+	// A deadline is not a cancellation: a coordinator that outlives the
+	// caller's timeout has failed, and is recorded as such.
+	dctx, dcancel := context.WithDeadline(context.Background(), time.Unix(0, 0))
+	defer dcancel()
+	if err := r.Refresh(dctx); err == nil {
+		t.Fatal("a timed-out poll reported success")
+	}
+	if s := r.Snapshot(); s.Failures != 1 || !s.Stale {
+		t.Fatalf("a timed-out poll was not recorded as a failure: %+v", s)
+	}
+}

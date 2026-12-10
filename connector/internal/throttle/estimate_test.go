@@ -3,6 +3,7 @@ package throttle
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -73,6 +74,46 @@ func TestSetupMeasurementRunsOnceAndFailsSafe(t *testing.T) {
 	}
 	if got := failing.Estimate(); got.BytesPerSecond != ConservativeBytesPerSecond {
 		t.Fatal("an implausible measurement changed the limit")
+	}
+}
+
+// Two concurrent setup calls must not both reach the network: the "already
+// recorded" check alone passes for both because the rate is only stored after the
+// measurer returns. The second caller is refused while the first is in flight,
+// and a failed first measurement still leaves a retry possible.
+func TestConcurrentSetupMeasurementRunsOnlyOneActiveTest(t *testing.T) {
+	e, _ := NewEstimator(newFakeClock(), nil)
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var calls atomic.Int32
+	blocking := func(context.Context) (Sample, error) {
+		calls.Add(1)
+		close(started)
+		<-release
+		return Sample{}, errors.New("no route")
+	}
+	done := make(chan error, 1)
+	go func() { done <- e.RunSetupMeasurement(context.Background(), blocking) }()
+	<-started
+	if err := e.RunSetupMeasurement(context.Background(),
+		func(context.Context) (Sample, error) { calls.Add(1); return sample(4<<20, 0), nil }); err == nil {
+		t.Fatal("a second setup measurement ran while the first was in flight")
+	}
+	close(release)
+	if err := <-done; err == nil {
+		t.Fatal("the failing first measurement reported success")
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("measurer invoked %d times concurrently, want 1", got)
+	}
+	// The first attempt failed, so the in-flight guard must not have become a
+	// permanent refusal.
+	if err := e.RunSetupMeasurement(context.Background(),
+		func(context.Context) (Sample, error) { return sample(4<<20, 0), nil }); err != nil {
+		t.Fatalf("retry after a failed measurement refused: %v", err)
+	}
+	if got := e.Estimate(); got.Source != "setup-measurement" {
+		t.Fatalf("source %q after a successful retry, want setup-measurement", got.Source)
 	}
 }
 

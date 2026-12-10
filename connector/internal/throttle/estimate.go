@@ -185,8 +185,12 @@ type Estimator struct {
 	mu      sync.Mutex
 	samples []observation // ring, newest appended, oldest dropped
 	setup   float64       // bytes/s from the one setup measurement; 0 = never ran
-	penalty float64       // saturation multiplier, (minPenalty, 1]
-	minRTT  time.Duration
+	// measuring is true while a setup measurement is in flight. setup alone cannot
+	// refuse a concurrent second call: it is only written after the measurer
+	// returns, so two callers racing the check would both run an active test.
+	measuring bool
+	penalty   float64 // saturation multiplier, (minPenalty, 1]
+	minRTT    time.Duration
 	// minRTTAt is when the baseline was last set or matched, so it can expire like
 	// every other piece of evidence here (sampleMaxAge).
 	minRTTAt time.Time
@@ -222,11 +226,24 @@ func (e *Estimator) RunSetupMeasurement(ctx context.Context, m Measurer) error {
 		return errors.New("setup measurement requires a measurer")
 	}
 	e.mu.Lock()
-	already := e.setup > 0
+	already, inFlight := e.setup > 0, e.measuring
+	if !already && !inFlight {
+		e.measuring = true
+	}
 	e.mu.Unlock()
 	if already {
 		return errors.New("setup measurement already recorded; steady state is passive")
 	}
+	if inFlight {
+		return errors.New("setup measurement already in progress")
+	}
+	// A failed measurement clears the flag without recording a rate, so a later
+	// retry is still allowed; only a successful one closes the door for good.
+	defer func() {
+		e.mu.Lock()
+		e.measuring = false
+		e.mu.Unlock()
+	}()
 	sample, err := m(ctx)
 	if err != nil {
 		return err

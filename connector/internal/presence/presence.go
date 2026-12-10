@@ -475,7 +475,13 @@ func (c *Client) handle(data []byte) bool {
 		c.lastError = ""
 		c.updatedAt = c.opts.Clock()
 		for id, info := range e.Infos {
-			if client.ValidID(id) && id != c.opts.HostID && len(c.infos) < maxOnline {
+			if !client.ValidID(id) || id == c.opts.HostID {
+				continue
+			}
+			// The bound refuses new hosts only: a host already held is
+			// refreshed even at the cap, as host.info does, so a full map
+			// never pins stale details.
+			if _, known := c.infos[id]; known || len(c.infos) < maxOnline {
 				c.infos[id] = cleanInfo(info)
 			}
 		}

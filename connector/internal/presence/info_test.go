@@ -3,6 +3,7 @@ package presence
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -87,5 +88,28 @@ func TestInfoReportingCadence(t *testing.T) {
 	b.CanaryStatus = "alert"
 	if !shouldReportInfo(a, b, true, time.Minute) {
 		t.Fatal("security status change suppressed")
+	}
+}
+
+// At the info bound a snapshot must still refresh a host it already holds
+// (as host.info does) while refusing a new one.
+func TestSnapshotRefreshesKnownInfoAtCap(t *testing.T) {
+	c, err := New(Options{HostID: "self", Dial: func(context.Context) (Conn, error) { return nil, nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < maxOnline-1; i++ {
+		c.infos[fmt.Sprintf("filler%d", i)] = sysinfo.Info{}
+	}
+	c.infos["peer1"] = sysinfo.Info{OS: "old"}
+	if !c.handle([]byte(`{"v":1,"type":"snapshot","online":["peer1"],"infos":{"peer1":{"os":"new"},"peer2":{"os":"x"}}}`)) {
+		t.Fatal("snapshot not applied")
+	}
+	infos := c.Snapshot().Infos
+	if infos["peer1"].OS != "new" {
+		t.Fatalf("known host not refreshed at cap: %q", infos["peer1"].OS)
+	}
+	if _, added := infos["peer2"]; added || len(infos) != maxOnline {
+		t.Fatalf("new host admitted past the cap: len=%d", len(infos))
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestToggleRaisesLevelAndWritesDiagnosticsFile(t *testing.T) {
@@ -151,6 +152,35 @@ func TestTailKeepsWholeFirstLineWhenCutLandsOnBoundary(t *testing.T) {
 	}
 	if got := Tail(p, 0); got != "" {
 		t.Fatalf("zero budget: Tail = %q", got)
+	}
+}
+
+// A file that fits the budget comes back whole, and a single line longer than
+// the window yields its last bytes without opening on a split character.
+func TestTailWholeFileAndOverlongLine(t *testing.T) {
+	dir := t.TempDir()
+	small := filepath.Join(dir, "small.log")
+	if err := os.WriteFile(small, []byte("only\nlines\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := Tail(small, 64); got != "only\nlines\n" {
+		t.Fatalf("whole file: Tail = %q", got)
+	}
+	long := filepath.Join(dir, "long.log")
+	if err := os.WriteFile(long, []byte("abcdefghij"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := Tail(long, 4); got != "ghij" {
+		t.Fatalf("overlong line: Tail = %q", got)
+	}
+	// "é" is two bytes, so a 5-byte window over "aéééé" opens mid-character.
+	multi := filepath.Join(dir, "multi.log")
+	if err := os.WriteFile(multi, []byte("a\u00e9\u00e9\u00e9\u00e9"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := Tail(multi, 5)
+	if !utf8.ValidString(got) || got != "\u00e9\u00e9" {
+		t.Fatalf("split rune: Tail = %q", got)
 	}
 }
 

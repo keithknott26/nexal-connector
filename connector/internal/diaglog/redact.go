@@ -6,6 +6,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 // Redact removes anything token-like from text that is about to leave this Mac
@@ -112,6 +113,12 @@ func Tail(path string, max int64) string {
 	if i := bytes.IndexByte(b, '\n'); i >= 0 {
 		return string(b[i+1:])
 	}
-	// One line longer than the window: its last max bytes beat nothing.
-	return string(b[1:])
+	// One line longer than the window: its last max bytes beat nothing. The
+	// cut can land inside a multi-byte character, so drop the few continuation
+	// bytes that would otherwise open the tail as invalid UTF-8.
+	out := b[1:]
+	for i := 0; i < utf8.UTFMax-1 && len(out) > 0 && !utf8.RuneStart(out[0]); i++ {
+		out = out[1:]
+	}
+	return string(out)
 }

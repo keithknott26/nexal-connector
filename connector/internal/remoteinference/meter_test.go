@@ -213,3 +213,25 @@ func TestPromptSamplesAreBounded(t *testing.T) {
 		t.Fatalf("kept %d samples, want %d", got, maxPromptSamples)
 	}
 }
+
+// busy decides whether Publish may skip an idle rewrite, so any one non-zero
+// field in any point must count as activity, and an all-zero window must not.
+func TestSnapshotBusyNoticesAnySingleCount(t *testing.T) {
+	cases := []struct {
+		name   string
+		points []Point
+		want   bool
+	}{
+		{"no points", nil, false},
+		{"all zero", []Point{{T: 1}, {T: 2}}, false},
+		{"local tps", []Point{{T: 1}, {T: 2, LocalTPS: 0.5}}, true},
+		{"offload tps", []Point{{T: 1, OffloadTPS: 0.1}}, true},
+		{"local requests only", []Point{{T: 1, LocalReqs: 1}}, true},
+		{"offload requests only", []Point{{T: 1}, {T: 2, OffReqs: 1}}, true},
+	}
+	for _, tc := range cases {
+		if got := (Snapshot{Points: tc.points}).busy(); got != tc.want {
+			t.Errorf("%s: busy() = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

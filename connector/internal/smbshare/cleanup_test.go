@@ -73,3 +73,31 @@ func TestCleanupReportsUnremovableConf(t *testing.T) {
 		t.Fatalf("cleanup = %v, want smb.conf failure reported", err)
 	}
 }
+
+func TestPreflightCleanupReplacesPlantedSymlinkWithoutTouchingTarget(t *testing.T) {
+	// A symlink planted at the state path must be removed as a link, never
+	// followed: the files it points at belong to someone else, and the share's
+	// passdb must land in a real 0700 directory under the private dir.
+	dir := t.TempDir()
+	target := t.TempDir()
+	victim := filepath.Join(target, "keep.txt")
+	if err := os.WriteFile(victim, []byte("not ours"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, stateDir(dir)); err != nil {
+		t.Fatal(err)
+	}
+	if err := preflightCleanup(dir); err != nil {
+		t.Fatalf("preflightCleanup: %v", err)
+	}
+	if b, err := os.ReadFile(victim); err != nil || string(b) != "not ours" {
+		t.Fatalf("symlink target was modified: %q, %v", b, err)
+	}
+	st, err := os.Lstat(stateDir(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Mode()&os.ModeSymlink != 0 || !st.IsDir() || st.Mode().Perm()&0077 != 0 {
+		t.Fatalf("state dir mode = %v, want a real private directory", st.Mode())
+	}
+}

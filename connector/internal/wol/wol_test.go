@@ -80,7 +80,25 @@ func TestDirectedBroadcasts(t *testing.T) {
 		{Name: "en4", Flags: up, Prefix: netip.MustParsePrefix("192.0.2.1/31")},         // no broadcast
 		{Name: "en5", Flags: net.FlagUp, Prefix: netip.MustParsePrefix("192.0.2.9/24")}, // not broadcast-capable
 	}
-	got := directedBroadcasts(in)
+	// Driven through SendDetailed, the only production path that picks
+	// broadcast destinations, with per-interface binding off so every packet
+	// goes through the shared fake socket.
+	udp := &fakeUDP{}
+	withFakes(t, in, nil, udp)
+	mac, _ := ParseMAC("3c:22:fb:01:02:03")
+	rep, err := SendDetailed([]net.HardwareAddr{mac})
+	if err != nil {
+		t.Fatalf("SendDetailed: %v", err)
+	}
+	var got []netip.Addr
+	for _, a := range rep.Attempts {
+		if !a.Limited {
+			got = append(got, netip.MustParseAddr(a.Destination))
+		}
+	}
+	if len(rep.Skipped) != len(in)-len(got) {
+		t.Fatalf("skipped %d interfaces, want %d: %+v", len(rep.Skipped), len(in)-len(got), rep.Skipped)
+	}
 	want := []netip.Addr{netip.MustParseAddr("192.168.1.255"), netip.MustParseAddr("10.20.7.255")}
 	if len(got) != len(want) {
 		t.Fatalf("got %v, want %v", got, want)

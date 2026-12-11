@@ -128,28 +128,11 @@ type ifaceV4 struct {
 	Prefix netip.Prefix // address/length, NOT masked
 }
 
-// directedBroadcasts returns one directed broadcast address per usable
-// interface, deduplicated, in input order. Usable means up, broadcast-capable,
-// not loopback, not point-to-point, not a virtual interface (see isVirtual),
-// not link-local (169.254/16 is a self-assigned address, not a LAN anyone else
-// is on), and a prefix of /30 or shorter (a /31 or /32 has no broadcast).
-func directedBroadcasts(ifaces []ifaceV4) []netip.Addr {
-	var out []netip.Addr
-	seen := map[netip.Addr]bool{}
-	for _, in := range ifaces {
-		if skipReason(in) != "" {
-			continue
-		}
-		bc := broadcastOf(in.Prefix)
-		if !seen[bc] {
-			seen[bc] = true
-			out = append(out, bc)
-		}
-	}
-	return out
-}
-
-// skipReason says why an interface is not used for Wake-on-LAN, or "" when it is.
+// skipReason says why an interface is not used for Wake-on-LAN, or "" when it
+// is. Usable means up, broadcast-capable, not loopback, not point-to-point, not
+// a virtual interface (see isVirtual), not link-local (169.254/16 is a
+// self-assigned address, not a LAN anyone else is on), and a prefix of /30 or
+// shorter (a /31 or /32 has no broadcast).
 func skipReason(in ifaceV4) string {
 	switch {
 	case in.Flags&net.FlagUp == 0:

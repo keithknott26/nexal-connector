@@ -366,3 +366,50 @@ func TestValidateKeyAcceptsAndRejects(t *testing.T) {
 		}
 	}
 }
+
+// A coordinator that answers 200 with more bytes than any object may hold is
+// broken or hostile. Get must stop reading at the limit and refuse, rather
+// than buffering an unbounded body or handing back a truncated "object".
+func TestOversizedDownloadIsRefused(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/octet-stream")
+		chunk := make([]byte, 1<<20)
+		for written := 0; written <= MaxObjectBytes; written += len(chunk) {
+			if _, err := w.Write(chunk); err != nil {
+				return
+			}
+		}
+	}))
+	t.Cleanup(server.Close)
+	client, err := NewClient(server.URL, "host-token", true)
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	client.http = server.Client()
+	body, err := client.Get(context.Background(), "k")
+	if err == nil || !strings.Contains(err.Error(), "more bytes than any object") {
+		t.Fatalf("Get = %d bytes, %v; want the oversized-response refusal", len(body), err)
+	}
+	if body != nil {
+		t.Fatalf("Get returned %d bytes alongside its error", len(body))
+	}
+}
+
+// A download against an unreachable coordinator reports a generic transport
+// error that names neither the origin nor the credential.
+func TestGetTransportErrorDoesNotLeakTheOriginOrToken(t *testing.T) {
+	server := httptest.NewServer(http.NotFoundHandler())
+	client, err := NewClient(server.URL, "host-token", true)
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	client.http = server.Client()
+	server.Close()
+	_, err = client.Get(context.Background(), "k")
+	if err == nil || err.Error() != "drive: cannot reach the coordinator" {
+		t.Fatalf("Get against a closed server = %v", err)
+	}
+	if strings.Contains(err.Error(), server.URL) || strings.Contains(err.Error(), "host-token") {
+		t.Fatalf("transport error leaked the origin or token: %v", err)
+	}
+}

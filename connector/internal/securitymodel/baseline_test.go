@@ -109,3 +109,88 @@ func TestNewBaselineRejectsOutOfRangeObservation(t *testing.T) {
 		t.Fatalf("upper bound rejected: %v", err)
 	}
 }
+
+func TestObserveRejectsInvalidInputAndToleratesDecodedNilBuckets(t *testing.T) {
+	start := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
+	ok := Aggregate{Samples: 2, FeatureCounts: map[string]uint64{"process_exec": 1}}
+	var nilState *State
+	if err := nilState.Observe(start, WindowWeekly, ok, false); err == nil {
+		t.Fatal("nil state accepted an observation")
+	}
+	s, _ := NewBaseline(start, 7*24*time.Hour)
+	if err := s.Observe(start.Add(-time.Second), WindowWeekly, ok, false); err == nil {
+		t.Fatal("observation before the observation period accepted")
+	}
+	if err := s.Observe(start, Window("daily"), ok, false); err == nil {
+		t.Fatal("unknown window accepted")
+	}
+	over := Aggregate{Samples: 1, FeatureCounts: map[string]uint64{"process_exec": 2}}
+	if err := s.Observe(start, WindowWeekly, over, false); err == nil {
+		t.Fatal("feature count above sample count accepted")
+	}
+	if len(s.ObservedBuckets) != 0 || s.Revision != 0 {
+		t.Fatalf("rejected observations mutated state: %+v", s)
+	}
+	// State decoded from JSON written before observedBuckets existed has a nil map.
+	s.ObservedBuckets = nil
+	if err := s.Observe(start, WindowWeekly, ok, false); err != nil {
+		t.Fatalf("nil bucket map: %v", err)
+	}
+	if len(s.ObservedBuckets) != 1 || s.Baselines[WindowWeekly].Samples != 2 {
+		t.Fatalf("observation not recorded: %+v", s)
+	}
+}
+
+func TestApproveCleanRequiresMatchingReviewAndEveryWindow(t *testing.T) {
+	start := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
+	clean := Aggregate{Samples: 10, FeatureCounts: map[string]uint64{"process_exec": 1}}
+	s, _ := NewBaseline(start, 7*24*time.Hour)
+	if err := s.ApproveClean(start, 0); !errors.Is(err, ErrReviewRequired) {
+		t.Fatalf("approved while still observing: %v", err)
+	}
+	if err := s.Observe(start, WindowWeekly, clean, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Observe(start.Add(time.Hour), WindowMonthly, clean, true); !errors.Is(err, ErrReviewRequired) {
+		t.Fatalf("threat did not force review: %v", err)
+	}
+	if err := s.ApproveClean(start.Add(time.Hour), 0); !errors.Is(err, ErrReviewRequired) {
+		t.Fatalf("approval ignored a held threat: %v", err)
+	}
+	if err := s.ApproveClean(time.Time{}, 1); !errors.Is(err, ErrReviewRequired) {
+		t.Fatalf("approval with zero time accepted: %v", err)
+	}
+	err := s.ApproveClean(start.Add(time.Hour), 1)
+	if err == nil || errors.Is(err, ErrReviewRequired) {
+		t.Fatalf("approval with empty monthly/yearly windows: %v", err)
+	}
+	if s.Phase != PhaseReviewRequired || s.ApprovedAt != nil {
+		t.Fatalf("failed approval changed state: %+v", s)
+	}
+}
+
+func TestCompareGuardsAndUnseenFeatureFloor(t *testing.T) {
+	recent := Aggregate{Samples: 10, FeatureCounts: map[string]uint64{"credential_read": 5}}
+	observing, _ := NewBaseline(time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC), 7*24*time.Hour)
+	if _, err := observing.Compare(WindowWeekly, recent); !errors.Is(err, ErrReviewRequired) {
+		t.Fatalf("compare before activation: %v", err)
+	}
+	s := State{Phase: PhaseActiveComparison, Baselines: map[Window]Aggregate{
+		WindowWeekly: {Samples: 100, FeatureCounts: map[string]uint64{"process_exec": 10}},
+	}}
+	if _, err := s.Compare(WindowWeekly, Aggregate{}); !errors.Is(err, ErrReviewRequired) {
+		t.Fatalf("empty recent aggregate accepted: %v", err)
+	}
+	if _, err := s.Compare(Window("daily"), recent); !errors.Is(err, ErrReviewRequired) {
+		t.Fatalf("unknown window accepted: %v", err)
+	}
+	if _, err := s.Compare(WindowMonthly, recent); err == nil || errors.Is(err, ErrReviewRequired) {
+		t.Fatalf("missing baseline window: %v", err)
+	}
+	// A feature never seen in the baseline is compared against a floor of one
+	// occurrence per baseline sample: (5/10) / (1/100) = 50.
+	d, err := s.Compare(WindowWeekly, recent)
+	if err != nil || d.Window != WindowWeekly || d.Ratios["credential_read"] != 50 || d.Maximum != 50 {
+		t.Fatalf("unseen feature deviation: %+v err=%v", d, err)
+	}
+}

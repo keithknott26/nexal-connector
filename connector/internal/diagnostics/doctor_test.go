@@ -365,152 +365,6 @@ func TestDoctorReportsStaticPeerCountWithoutAddresses(t *testing.T) {
 	}
 }
 
-// Inspect is the production entry point wiring the real loader; a missing config
-// must be reported as blocked without leaking the path and without touching the
-// network or the telemetry probe.
-func TestInspectMissingConfigIsBlockedAndOffline(t *testing.T) {
-	missing := filepath.Join(t.TempDir(), "private-missing-config.json")
-	report := Inspect(context.Background(), missing, false, false)
-	if got := status(t, report, "configuration"); got != "blocked" {
-		t.Fatalf("configuration = %s, want blocked", got)
-	}
-	if got := status(t, report, "telemetry"); got != "not_checked" {
-		t.Fatalf("telemetry = %s, want not_checked", got)
-	}
-	if report.NetworkContacted {
-		t.Fatal("report claims network contact for an offline run")
-	}
-	raw, err := json.Marshal(report)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(raw), "private-missing-config") {
-		t.Fatalf("report leaks config path: %s", raw)
-	}
-}
-
-func TestInspectWithMissingConfigIsOfflineAndBlocked(t *testing.T) {
-	report := Inspect(context.Background(), filepath.Join(t.TempDir(), "missing.json"), false, false)
-	if report.NetworkContacted {
-		t.Fatal("an Inspect run without nat must not claim network contact")
-	}
-	if got := status(t, report, "configuration"); got != "blocked" {
-		t.Fatalf("configuration status = %q, want blocked", got)
-	}
-	if got := status(t, report, "telemetry"); got != "not_checked" {
-		t.Fatalf("telemetry status = %q, want not_checked", got)
-	}
-	if report.Mode != "unknown" {
-		t.Fatalf("mode = %q, want unknown", report.Mode)
-	}
-}
-
-// Inspect is the production entry point wiring real dependencies. With probe and
-// nat both off it must stay offline and, for a missing config file, report the
-// configuration as blocked without echoing the (private) path back.
-func TestInspectDefaultsStayOfflineAndDoNotEchoMissingConfigPath(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "private-missing-dir", "config.json")
-	report := Inspect(context.Background(), path, false, false)
-	if got := status(t, report, "configuration"); got != "blocked" {
-		t.Fatalf("configuration = %q, want blocked", got)
-	}
-	if report.NetworkContacted {
-		t.Fatal("report claims network contact without nat being requested")
-	}
-	if report.Mode != "unknown" {
-		t.Fatalf("mode = %q, want unknown", report.Mode)
-	}
-	raw, err := json.Marshal(report)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(raw), "private-missing-dir") {
-		t.Fatalf("report leaked config path: %s", raw)
-	}
-}
-
-func TestInspectPublicEntryPointStaysOfflineAndHidesPath(t *testing.T) {
-	missing := filepath.Join(t.TempDir(), "private-missing-config.json")
-	report := Inspect(context.Background(), missing, false, false)
-	if report.NetworkContacted {
-		t.Fatal("default Inspect must not contact the network")
-	}
-	if got := status(t, report, "configuration"); got != "blocked" {
-		t.Fatalf("configuration status = %q, want blocked", got)
-	}
-	if got := status(t, report, "telemetry"); got != "not_checked" {
-		t.Fatalf("telemetry status = %q, want not_checked", got)
-	}
-	raw, err := json.Marshal(report)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(raw), "private-missing-config") {
-		t.Fatal("report leaked the configuration path")
-	}
-}
-
-// The exported entry point must stay offline and must not echo the config path
-// when the file is missing and neither --probe nor --nat was requested.
-func TestInspectPublicEntryPointMissingConfigStaysOfflineAndHidesPath(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "private-missing-config.json")
-	report := Inspect(context.Background(), path, false, false)
-	if got := status(t, report, "configuration"); got != "blocked" {
-		t.Fatalf("configuration = %q, want blocked", got)
-	}
-	if report.NetworkContacted {
-		t.Fatal("offline inspection claimed network contact")
-	}
-	raw, err := json.Marshal(report)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(raw), "private-missing-config") {
-		t.Fatalf("report leaked config path: %s", raw)
-	}
-}
-
-// Inspect is the production entry point; every other test goes through inspect
-// with injected dependencies. With probe and nat both off it must stay offline
-// and report a missing configuration as blocked without leaking the path.
-func TestInspectPublicEntryPointOfflineWithMissingConfig(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "private-missing-dir", "config.json")
-	report := Inspect(context.Background(), path, false, false)
-	if report.NetworkContacted {
-		t.Fatal("Inspect without nat must not claim network contact")
-	}
-	if got := status(t, report, "configuration"); got != "blocked" {
-		t.Fatalf("configuration status = %q, want blocked", got)
-	}
-	if got := status(t, report, "telemetry"); got != "not_checked" {
-		t.Fatalf("telemetry status = %q, want not_checked", got)
-	}
-	raw, err := json.Marshal(report)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(raw), "private-missing-dir") {
-		t.Fatal("report leaked the configuration path")
-	}
-}
-
-func TestInspectWithRealDependenciesStaysOfflineAndBlocksMissingConfig(t *testing.T) {
-	missing := filepath.Join(t.TempDir(), "absent.json")
-	report := Inspect(context.Background(), missing, false, false)
-	if got := status(t, report, "configuration"); got != "blocked" {
-		t.Fatalf("configuration = %q, want blocked", got)
-	}
-	if got := status(t, report, "telemetry"); got != "not_checked" {
-		t.Fatalf("telemetry = %q, want not_checked without --probe", got)
-	}
-	if report.NetworkContacted || report.CredentialsRead || report.ConfigurationModified || report.ProductionReady || report.NAT != nil {
-		t.Fatalf("offline inspect made claims it must not: %+v", report)
-	}
-	if _, err := os.Stat(missing); err == nil {
-		t.Fatal("Inspect created the config file")
-	}
-}
-
 func TestDoctorTreatsTelemetryFromAnExpiredProbeAsUntrustworthy(t *testing.T) {
 	good := agent.Telemetry{Known: true, TotalMemoryBytes: 24 << 30, AvailableMemoryBytes: 8 << 30, IdleSeconds: 300}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -541,20 +395,27 @@ func TestDoctorRejectsTelemetryBelowMinimumMemory(t *testing.T) {
 	}
 }
 
-// Inspect is the production wiring around inspect: with a missing config file
-// and neither --probe nor --stun it must stay offline, report the configuration
-// as blocked, and never echo the (private) path it was given.
+// Inspect is the production wiring around inspect; every other test injects
+// dependencies. With a missing config file and neither --probe nor --stun it must
+// stay offline, report the configuration as blocked, make no side-effect claims,
+// create nothing, and never echo the (private) path it was given.
 func TestInspectMissingConfigIsBlockedOfflineAndDoesNotLeakPath(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "private-missing-dir", "config.json")
 	report := Inspect(context.Background(), path, false, false)
 	if got := status(t, report, "configuration"); got != "blocked" {
 		t.Fatalf("configuration = %q, want blocked", got)
 	}
+	if got := status(t, report, "telemetry"); got != "not_checked" {
+		t.Fatalf("telemetry = %q, want not_checked without --probe", got)
+	}
 	if report.NetworkContacted || report.CredentialsRead || report.ConfigurationModified || report.ProductionReady {
 		t.Fatalf("unexpected side-effect flags: %+v", report)
 	}
 	if report.Mode != "unknown" || report.NAT != nil || report.ResourcePolicy != nil {
 		t.Fatalf("mode/nat/policy = %q/%v/%v", report.Mode, report.NAT, report.ResourcePolicy)
+	}
+	if _, err := os.Stat(filepath.Dir(path)); !os.IsNotExist(err) {
+		t.Fatalf("Inspect created the config directory: %v", err)
 	}
 	out, err := json.Marshal(report)
 	if err != nil {

@@ -219,7 +219,12 @@ func Read(dir string) (Bundle, error) {
 		}
 		b[name] = content
 	}
-	return b, Validate(b)
+	// Return nothing alongside a validation error: a caller that only checks
+	// err must not be left holding a private key from a rejected folder.
+	if err := Validate(b); err != nil {
+		return nil, err
+	}
+	return b, nil
 }
 
 // Install uses a fresh private directory, never overwrites Downloads or accepts

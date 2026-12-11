@@ -471,3 +471,30 @@ func TestAEADIsBoundToSecretAndBinding(t *testing.T) {
 		t.Fatal("a different secret must not open the ciphertext")
 	}
 }
+
+func TestReadReturnsNoCredentialsWhenValidationFails(t *testing.T) {
+	b, _, _ := fixture(t)
+	parent := t.TempDir()
+	if err := os.Chmod(parent, 0700); err != nil {
+		t.Fatal(err)
+	}
+	dir, err := Install(parent, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Every file is present, private and readable, but the endpoint is public,
+	// so only Validate can refuse the folder.
+	public, _ := json.Marshal(map[string]any{"schemaVersion": 1, "pages": 64,
+		"endpoint": "8.8.8.8:9443", "caSHA256": Fingerprint(b["ca.pem"]),
+		"expiresAt": time.Now().Add(30 * time.Minute).UTC()})
+	if err := os.WriteFile(filepath.Join(dir, "connection.json"), public, 0600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Read(dir)
+	if err == nil {
+		t.Fatal("public endpoint accepted")
+	}
+	if got != nil {
+		t.Fatalf("rejected folder still returned %d credential files", len(got))
+	}
+}

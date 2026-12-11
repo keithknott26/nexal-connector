@@ -381,6 +381,30 @@ class RingTests(LocalFixture):
             with self.assertRaises(Rejected):
                 validate_hostfile(path, sha, 0)
 
+    def test_hostfile_peer_count_entry_shape_and_port_edges(self):
+        peer = ["192.168.1.11:5100"]
+        rejected = {
+            "one peer": [["192.168.1.10:5100"]],
+            "nine peers": [[f"10.0.0.{n}:5100"] for n in range(1, 10)],
+            "object": {"0": "192.168.1.10:5100"},
+            "bare string entry": ["192.168.1.10:5100", peer],
+            "two endpoints for one rank": [["192.168.1.10:5100", "192.168.1.12:5100"], peer],
+            "non-string endpoint": [[5100], peer],
+            "missing port": [["192.168.1.10"], peer],
+            "port above range": [["192.168.1.10:65536"], peer],
+            "port below 1024": [["192.168.1.10:1023"], peer],
+            "signed port": [["192.168.1.10:+5100"], peer],
+            "full-width port digits": [["192.168.1.10:５１００"], peer],
+            "outside 172.16/12": [["172.32.0.1:5100"], peer],
+        }
+        for name, peers in rejected.items():
+            path, sha = self.hosts(peers)
+            with self.subTest(name), self.assertRaises(Rejected):
+                validate_hostfile(path, sha, 0)
+        accepted = [["10.0.0.1:1024"], ["172.31.255.254:65535"]] + [[f"192.168.0.{n}:5100"] for n in range(1, 7)]
+        path, sha = self.hosts(accepted)
+        self.assertEqual(validate_hostfile(path, sha, 7), accepted)
+
     def test_deeply_nested_hostfile_is_rejected_not_a_crash(self):
         data = b"[" * 30000 + b"]" * 30000
         path = self.write(self.root / "hosts.json", data)

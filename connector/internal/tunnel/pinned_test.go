@@ -162,3 +162,19 @@ func TestCheckArtifactRejectsDriftMalformedAndWrongArchitecture(t *testing.T) {
 		}
 	}
 }
+
+// A pin whose sourceUrl is correctly derived from version and asset can still name
+// the wrong asset (for example the linux build). The URL check alone cannot catch
+// that, so the asset itself must be tied to the darwin build for the architecture.
+func TestCheckArtifactRejectsAssetForOtherPlatform(t *testing.T) {
+	const asset = "cloudflared-linux-arm64"
+	raw := `{"version":"1.2.3","architecture":"arm64","asset":"` + asset + `",` +
+		`"sourceUrl":"https://github.com/cloudflare/cloudflared/releases/download/1.2.3/` + asset + `"}`
+	err := checkArtifact(raw)
+	if err == nil {
+		t.Fatal("pin naming a non-darwin asset was accepted")
+	}
+	if !strings.Contains(err.Error(), "asset does not match architecture") {
+		t.Errorf("error = %q, want the asset/architecture mismatch", err)
+	}
+}

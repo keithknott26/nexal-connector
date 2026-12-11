@@ -849,3 +849,45 @@ func TestTaperDoesNotWrapForALargeBudget(t *testing.T) {
 		}
 	}
 }
+
+// taperRate's degenerate inputs (a zero band, remaining at or past the band) are
+// unreachable through Allowance today (it only tapers when remaining < taperFrom, and
+// taperFrom is never zero there), so they are pinned directly: a future caller must get
+// the clamped floor, never a division panic or a rate above the floor. The in-band cases are cross-checked in arbitrary precision
+// at the uint64 extremes, where a plain product would wrap.
+func TestTaperRateGuardsAndExtremes(t *testing.T) {
+	const max = ^uint64(0)
+	for _, tc := range []struct {
+		name                        string
+		floor, remaining, taperFrom uint64
+		want                        uint64
+	}{
+		{"zero band would divide by zero", 1000, 5, 0, 1000},
+		{"remaining at the band edge", 1000, 50, 50, 1000},
+		{"remaining past the band", 1000, 51, 50, 1000},
+		{"nothing remaining", 1000, 0, 50, 0},
+	} {
+		if got := taperRate(tc.floor, tc.remaining, tc.taperFrom); got != tc.want {
+			t.Fatalf("%s: taperRate(%d, %d, %d) = %d, want %d",
+				tc.name, tc.floor, tc.remaining, tc.taperFrom, got, tc.want)
+		}
+	}
+	for _, tc := range [][3]uint64{
+		{max, max - 1, max},
+		{max, 1, max},
+		{max, max / 2, max/2 + 1},
+		{1 << 40, 1 << 62, 1 << 63},
+		{7, 3, 10},
+	} {
+		floor, remaining, taperFrom := tc[0], tc[1], tc[2]
+		exact := new(big.Int).Mul(new(big.Int).SetUint64(floor), new(big.Int).SetUint64(remaining))
+		want := exact.Div(exact, new(big.Int).SetUint64(taperFrom)).Uint64()
+		got := taperRate(floor, remaining, taperFrom)
+		if got != want {
+			t.Fatalf("taperRate(%d, %d, %d) = %d, want %d", floor, remaining, taperFrom, got, want)
+		}
+		if got > floor {
+			t.Fatalf("taperRate(%d, %d, %d) = %d exceeds the floor", floor, remaining, taperFrom, got)
+		}
+	}
+}

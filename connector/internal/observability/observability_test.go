@@ -456,3 +456,59 @@ func TestComputeCompletionCountsOnlyOnce(t *testing.T) {
 		}
 	}
 }
+
+// ThreatScan's outcome is a metric attribute, so an unrecognised value must be
+// collapsed to "state_error" rather than exported verbatim: a caller passing an
+// error string or a file path would otherwise leak content into telemetry and
+// grow attribute cardinality without bound.
+func TestThreatScanCollapsesUnknownOutcomes(t *testing.T) {
+	reader := sdkmetric.NewManualReader()
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	defer provider.Shutdown(context.Background())
+	m := provider.Meter("threat-scan-outcome-test")
+	oldDuration, oldCompleted := scanDuration, scansCompleted
+	defer func() { scanDuration, scansCompleted = oldDuration, oldCompleted }()
+	scanDuration, _ = m.Float64Histogram("duration")
+	scansCompleted, _ = m.Int64Counter("completed")
+	ctx := context.Background()
+
+	allowed := []string{"completed", "limited", "engine_unavailable", "engine_failed", "state_error"}
+	for _, outcome := range allowed {
+		ThreatScan(ctx)(outcome)
+	}
+	for _, outcome := range []string{"", "COMPLETED", "/Users/k/secret.txt", "open: permission denied"} {
+		ThreatScan(ctx)(outcome)
+	}
+
+	var data metricdata.ResourceMetrics
+	if err := reader.Collect(ctx, &data); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int64{}
+	for _, scope := range data.ScopeMetrics {
+		for _, observed := range scope.Metrics {
+			if observed.Name != "completed" {
+				continue
+			}
+			for _, point := range observed.Data.(metricdata.Sum[int64]).DataPoints {
+				value, ok := point.Attributes.Value("outcome")
+				if !ok {
+					t.Fatal("scan recorded without an outcome attribute")
+				}
+				got[value.AsString()] += point.Value
+			}
+		}
+	}
+	if len(got) != len(allowed) {
+		t.Fatalf("outcome attribute escaped the allowlist: %v", got)
+	}
+	for _, outcome := range allowed {
+		want := int64(1)
+		if outcome == "state_error" {
+			want = 5 // the explicit one plus the four unknown outcomes
+		}
+		if got[outcome] != want {
+			t.Fatalf("outcome %q counted %d times, want %d (all: %v)", outcome, got[outcome], want, got)
+		}
+	}
+}

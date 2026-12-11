@@ -415,6 +415,62 @@ class RingTests(LocalFixture):
         with self.assertRaises(Rejected):
             smoke("/none", "/none", "0" * 64, 0)
 
+    def fake_mlx(self, size, rank, total):
+        """A stand-in mlx.core whose ring reports the given membership and sum."""
+        world = SimpleNamespace(size=lambda: size, rank=lambda: rank)
+        calls = []
+
+        def init(strict, backend):
+            calls.append(("init", strict, backend))
+            return world
+
+        def all_sum(value, group):
+            calls.append(("all_sum", value, group is world))
+            return SimpleNamespace(item=lambda: total)
+
+        core = SimpleNamespace(
+            int32="int32", array=lambda values, dtype: (tuple(values), dtype),
+            eval=lambda value: calls.append(("eval",)),
+            distributed=SimpleNamespace(init=init, all_sum=all_sum))
+        return core, calls
+
+    def run_smoke(self, core, path, sha, rank):
+        from nexal_mlx import ring
+        with patch.object(ring, "config_from_file", return_value={"fixture": True}) as load, \
+             patch.object(ring, "verify_dependencies") as verify, \
+             patch.dict(sys.modules, {"mlx": SimpleNamespace(core=core), "mlx.core": core}), \
+             patch.dict(os.environ, {}, clear=False):
+            result = smoke("/config.json", path, sha, rank, experimental_trusted_lan=True)
+            env = (os.environ["MLX_RANK"], os.environ["MLX_HOSTFILE"])
+        return result, load, verify, env
+
+    def test_smoke_rejects_changed_hostfile_before_loading_config(self):
+        path, _ = self.hosts()
+        core, calls = self.fake_mlx(2, 0, 3)
+        with self.assertRaises(Rejected):
+            self.run_smoke(core, path, "0" * 64, 0)
+        self.assertEqual(calls, [])
+
+    def test_smoke_sums_ranks_over_ring_with_fixed_environment(self):
+        path, sha = self.hosts()
+        core, calls = self.fake_mlx(2, 1, 3)
+        result, load, verify, env = self.run_smoke(core, path, sha, 1)
+        self.assertEqual(result, {"schema_version": 1, "experimental": True, "backend": "ring",
+                                  "rank": 1, "world_size": 2, "sum": 3,
+                                  "distributed_inference_enabled": False})
+        load.assert_called_once_with("/config.json")
+        verify.assert_called_once_with({"fixture": True})
+        self.assertEqual(env, ("1", path))
+        self.assertEqual(calls, [("init", True, "ring"), ("all_sum", ((2,), "int32"), True), ("eval",)])
+
+    def test_smoke_rejects_membership_mismatch_and_wrong_sum(self):
+        path, sha = self.hosts()
+        for name, (size, rank, total) in {"world size": (3, 0, 3), "rank": (2, 1, 3),
+                                          "sum": (2, 0, 4)}.items():
+            core, _ = self.fake_mlx(size, rank, total)
+            with self.subTest(name), self.assertRaises(Rejected):
+                self.run_smoke(core, path, sha, 0)
+
 
 class DependencyGateTests(LocalFixture):
     def receipt(self, **overrides):

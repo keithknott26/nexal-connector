@@ -24,9 +24,6 @@ func (c Canary) ExerciseChecks(ctx context.Context) ([]WatermarkCheck, error) {
 		return nil, err
 	}
 	checks := []WatermarkCheck{{"canary_integrity", integrity}}
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
 	temp, err := os.MkdirTemp(c.Directory, "read-exercise-")
 	if err != nil {
 		return nil, err

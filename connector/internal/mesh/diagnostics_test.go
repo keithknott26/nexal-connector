@@ -74,6 +74,43 @@ func TestParseRuntimeDetailNormalizesPeers(t *testing.T) {
 	}
 }
 
+func TestParseRuntimeDetailClassifiesProtectedAndConnectingPeers(t *testing.T) {
+	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	installed := now.Add(-30 * time.Second).Format(time.RFC3339Nano)
+	expires := now.Add(90 * time.Second).Format(time.RFC3339Nano)
+	out := []byte(`{
+		"quantumResistance": true,
+		"peers": {"details": [
+			{"fqdn": "pq.example", "status": "Connected", "quantumProfile": "` + experimentalQuantumProfile + `",
+			 "quantumKeyInstalledAt": "` + installed + `", "quantumKeyExpiresAt": "` + expires + `",
+			 "lastWireguardHandshake": "2026-01-02T03:04:00.5Z"},
+			{"fqdn": "wait.example", "status": "Connecting", "quantumProfile": "` + experimentalQuantumProfile + `",
+			 "quantumKeyInstalledAt": "` + installed + `", "quantumKeyExpiresAt": "` + expires + `"}
+		]}
+	}`)
+	d, err := parseRuntimeDetail(out, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !d.QuantumResistance || len(d.Peers) != 2 {
+		t.Fatalf("unexpected detail: %+v", d)
+	}
+	pq, wait := d.Peers[0], d.Peers[1]
+	if pq.FQDN != "pq.example" || pq.PQ != PQProtected || pq.PQReason != "" {
+		t.Fatalf("connected peer with fresh evidence must be protected without a reason: %+v", pq)
+	}
+	if pq.LastHandshake != "2026-01-02T03:04:00Z" {
+		t.Fatalf("handshake = %q, want UTC RFC3339", pq.LastHandshake)
+	}
+	if wait.FQDN != "wait.example" || wait.ConnStatus != "connecting" {
+		t.Fatalf("connecting peer not normalized: %+v", wait)
+	}
+	// Valid evidence is not enough while the link is still coming up.
+	if wait.PQ != PQDegraded || wait.PQReason != PQReasonPeerDisconnected {
+		t.Fatalf("connecting peer must be degraded as disconnected: %+v", wait)
+	}
+}
+
 func TestParseRuntimeDetailEmptyNetworksNotNil(t *testing.T) {
 	d, err := parseRuntimeDetail([]byte(`{}`), time.Now())
 	if err != nil {

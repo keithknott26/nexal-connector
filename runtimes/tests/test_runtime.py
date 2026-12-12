@@ -556,5 +556,103 @@ class WorkloadIntegrityTests(unittest.TestCase):
             self.assertEqual(hashlib.sha256((root / ring[path_key]).read_bytes()).hexdigest(), ring[hash_key])
 
 
+
+class ManifestStructureTests(LocalFixture):
+    """Each structural rejection in verify_model, pinned by its own message so a
+    reordering that lets one check shadow another is caught. Every case starts
+    from the valid fixture, so the named field is the only thing wrong."""
+
+    def drop(self, name):
+        del self.files[name]
+        (self.model / name).unlink()
+
+    def assertRejects(self, message):
+        self.pin_model()
+        with self.assertRaisesRegex(Rejected, message):
+            self.verify()
+
+    def test_fixture_is_valid(self):
+        self.verify()
+
+    def test_manifest_keys_must_be_exact(self):
+        self.manifest["extra"] = 1
+        self.assertRejects("missing or unknown contract fields")
+        del self.manifest["extra"]
+        del self.manifest["license"]
+        self.assertRejects("missing or unknown contract fields")
+
+    def test_identity_and_license_must_be_bounded_strings(self):
+        for key in ("model_id", "license"):
+            for value in ("", "x" * 201, 5, None, ["unit-test-only"]):
+                with self.subTest(key=key, value=value):
+                    original = self.manifest[key]
+                    self.manifest[key] = value
+                    self.assertRejects("model identity and license are required")
+                    self.manifest[key] = original
+        self.manifest["model_id"] = "x" * 200
+        self.pin_model()
+        self.verify()
+
+    def test_file_manifest_must_be_an_object_of_three_or_more(self):
+        for value in (["config.json"], "config.json", None):
+            with self.subTest(files=value):
+                data = json.dumps({**self.manifest, "files": value}, sort_keys=True).encode()
+                self.write(self.model / "nexal-model-manifest.json", data)
+                with self.assertRaisesRegex(Rejected, "invalid model file manifest"):
+                    verify_model(str(self.model), digest(data))
+        self.drop("tokenizer.json")
+        self.drop("model.safetensors")
+        self.assertRejects("invalid model file manifest")
+
+    def test_directory_must_match_the_pinned_set(self):
+        self.files["added_tokens.json"] = b"{}"
+        self.pin_model()
+        (self.model / "added_tokens.json").unlink()
+        with self.assertRaisesRegex(Rejected, "unpinned or missing files"):
+            self.verify()
+
+    def test_model_and_tokenizer_configuration_required(self):
+        self.drop("tokenizer_config.json")
+        self.assertRejects("model and tokenizer configuration required")
+
+    def test_safetensors_weights_required(self):
+        self.drop("model.safetensors")
+        self.files["added_tokens.json"] = b"{}"
+        self.assertRejects("approved safetensors weights required")
+
+    def test_local_tokenizer_required(self):
+        self.drop("tokenizer.json")
+        self.assertRejects("local tokenizer required")
+        self.files["tokenizer.model"] = b"FIXTURE ONLY"
+        self.pin_model()
+        self.verify()  # llama may use a sentencepiece tokenizer.model alone.
+
+    def test_qwen_and_phi_require_a_fast_tokenizer(self):
+        self.drop("tokenizer.json")
+        self.files["tokenizer.model"] = b"FIXTURE ONLY"
+        for model_type in ("qwen3", "phi3"):
+            with self.subTest(model_type=model_type):
+                self.manifest["model_type"] = model_type
+                self.assertRejects("Qwen/Phi require a pinned local fast tokenizer")
+
+    def test_memory_estimates_must_be_complete_positive_integers(self):
+        memory = dict(self.manifest["memory"])
+        self.manifest["memory"] = [memory]
+        self.assertRejects("memory estimates required")
+        self.manifest["memory"] = {k: v for k, v in memory.items() if k != "safety_bytes"}
+        self.assertRejects("missing or unknown contract fields")
+        for value in (0, -1, True, 1.5, "1"):
+            with self.subTest(safety_bytes=value):
+                self.manifest["memory"] = {**memory, "safety_bytes": value}
+                self.assertRejects("integer outside approved bounds")
+
+    def test_load_peak_cannot_be_below_weights(self):
+        self.manifest["memory"]["load_peak_bytes"] = self.manifest["memory"]["weights_bytes"] - 1
+        self.assertRejects("cannot understate stored weights or load peak")
+        self.manifest["memory"]["load_peak_bytes"] = self.manifest["memory"]["weights_bytes"]
+        self.pin_model()
+        self.verify()
+
+
 if __name__ == "__main__":
     unittest.main()

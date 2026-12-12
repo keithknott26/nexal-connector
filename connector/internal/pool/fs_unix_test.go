@@ -116,3 +116,16 @@ func TestFreeDiskReportsSpace(t *testing.T) {
 		t.Fatal("freeDisk reported zero bytes on a writable temp volume")
 	}
 }
+
+func TestFreeDiskFailsOnClosedFile(t *testing.T) {
+	// A closed handle has no descriptor to fstatfs; freeDisk must surface that
+	// as an error instead of reporting a size the admission check would trust.
+	f, err := os.Open(testDirectory(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	if n, err := freeDisk(f); err == nil || n != 0 {
+		t.Fatalf("freeDisk on closed file = %d, %v; want 0 and an error", n, err)
+	}
+}

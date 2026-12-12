@@ -433,3 +433,38 @@ func TestRotatingFileWriteReportsOpenErrorWhenPathIsADirectory(t *testing.T) {
 		t.Fatalf("close after failed open: %v", err)
 	}
 }
+
+func TestSetReportsNoChangeWhenStateIsAlreadyApplied(t *testing.T) {
+	dir := t.TempDir()
+	c := New(&bytes.Buffer{}, slog.LevelWarn, filepath.Join(dir, "config.json"), filepath.Join(dir, "logs"))
+	if c.Set(false) {
+		t.Fatal("Set(false) on a fresh controller reported a change")
+	}
+	if c.Level() != slog.LevelWarn {
+		t.Fatalf("level = %v, want baseline warn", c.Level())
+	}
+	if !c.Set(true) {
+		t.Fatal("Set(true) reported no change")
+	}
+	if c.Set(true) {
+		t.Fatal("repeated Set(true) reported a change")
+	}
+	if !c.On() || c.Level() != slog.LevelDebug {
+		t.Fatalf("on=%v level=%v, want on at debug", c.On(), c.Level())
+	}
+	if !c.Set(false) || c.Level() != slog.LevelWarn {
+		t.Fatalf("Set(false) did not restore the baseline level: %v", c.Level())
+	}
+}
+
+func TestTailWithNonPositiveMaxIsEmpty(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "a.log")
+	if err := os.WriteFile(p, []byte("line\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, max := range []int64{0, -1} {
+		if got := Tail(p, max); got != "" {
+			t.Fatalf("Tail(max=%d) = %q, want empty", max, got)
+		}
+	}
+}

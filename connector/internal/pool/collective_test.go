@@ -929,3 +929,56 @@ func TestRingSessionWaitWakeupConflictCancelAndAbort(t *testing.T) {
 		t.Fatalf("wait after failure returned %v", err)
 	}
 }
+
+// NewRingFromPlan applies the same option checks as NewRing before it looks at
+// the plan, and refuses a plan whose rank count does not match the authorized
+// ring rather than running a partial or padded ring.
+func TestNewRingFromPlanRefusesInvalidOptionsAndRankCountMismatch(t *testing.T) {
+	set := newRingSet(t, 3, testTenant, time.Second, []bool{true, true, true})
+	var members []RingMember
+	var authorized []string
+	for j := range 3 {
+		m := RingMember{Fingerprint: set.fprints[j], Tenant: testTenant}
+		if j != 0 {
+			m.Endpoint = set.endpoints[j]
+			authorized = append(authorized, set.fprints[j])
+		}
+		members = append(members, m)
+	}
+	valid := RingOptions{Identity: set.rings[0].transport.identity, Registry: set.registry, Tenant: testTenant,
+		AuthorizedPeers: authorized, Members: members}
+	plan := PlacementPlan{Scope: "private-lan", Backend: TCPRing}
+	for i, fingerprint := range set.fprints {
+		plan.Ranks = append(plan.Ranks, RankPlacement{Rank: i, DeviceID: fingerprint})
+	}
+	short := plan
+	short.Ranks = slices.Clone(plan.Ranks[:2])
+
+	for name, tc := range map[string]struct {
+		change func(*RingOptions)
+		plan   PlacementPlan
+	}{
+		"missing tenant":       {func(o *RingOptions) { o.Tenant = "" }, plan},
+		"negative timeout":     {func(o *RingOptions) { o.StepTimeout = -time.Second }, plan},
+		"timeout over maximum": {func(o *RingOptions) { o.StepTimeout = maxRingStepTimeout + time.Second }, plan},
+		"no identity":          {func(o *RingOptions) { o.Identity = Identity{} }, plan},
+		"too few ranks":        {func(*RingOptions) {}, short},
+	} {
+		o := valid
+		tc.change(&o)
+		ring, err := NewRingFromPlan(o, tc.plan)
+		if err == nil {
+			ring.Close()
+		}
+		if !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: got %v, want ErrInvalid", name, err)
+		}
+	}
+	// The unchanged options and full plan are accepted, so each refusal above
+	// is attributable to its one change.
+	ring, err := NewRingFromPlan(valid, plan)
+	if err != nil {
+		t.Fatalf("a valid plan was refused: %v", err)
+	}
+	ring.Close()
+}

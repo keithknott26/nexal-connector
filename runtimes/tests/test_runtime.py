@@ -396,6 +396,18 @@ class RingTests(LocalFixture):
             "signed port": [["192.168.1.10:+5100"], peer],
             "full-width port digits": [["192.168.1.10:５１００"], peer],
             "outside 172.16/12": [["172.32.0.1:5100"], peer],
+            # int() accepts these, so only the isdecimal/isascii gate stops them.
+            "underscore port": [["192.168.1.10:5_100"], peer],
+            "whitespace port": [["192.168.1.10: 5100"], peer],
+            # Only RFC1918 is approved: not loopback, CGNAT mesh, public or IPv6.
+            "loopback": [["127.0.0.1:5100"], peer],
+            "CGNAT mesh range": [["100.64.0.1:5100"], peer],
+            "public address": [["8.8.8.8:5100"], peer],
+            "IPv6 literal": [["[fe80::1]:5100"], peer],
+            "zero-padded octet": [["192.168.01.10:5100"], peer],
+            "hostname": [["nas.local:5100"], peer],
+            # Distinctness is per address, so a second port on one host is not a new rank.
+            "same address on another port": [["192.168.1.11:5101"], peer],
         }
         for name, peers in rejected.items():
             path, sha = self.hosts(peers)

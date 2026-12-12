@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -125,6 +126,45 @@ func TestCLI(t *testing.T) {
 		out, _, code := run(t, bin, alert+"\n", "-source-id", strings.Repeat("c", 80), "-rules-version", strings.Repeat("v", 40))
 		if code != 0 || !strings.Contains(out, "suricata_2001") {
 			t.Fatalf("exit %d stdout %q", code, out)
+		}
+	})
+	// Event IDs are the coordinator's retry key, derived from source-id and line
+	// number. The line counter must include skipped non-alert lines, so the same
+	// capture replayed yields the same IDs and identical alerts on different
+	// lines stay distinct.
+	t.Run("event IDs follow line numbers and are stable on replay", func(t *testing.T) {
+		stdin := `{"event_type":"dns"}` + "\n" + alert + "\n" + alert + "\n"
+		ids := func() []string {
+			out, errOut, code := run(t, bin, stdin, flags...)
+			if code != 0 {
+				t.Fatalf("exit %d stderr %q", code, errOut)
+			}
+			var got []string
+			dec := json.NewDecoder(strings.NewReader(out))
+			for dec.More() {
+				var e cybersecurity.Event
+				if err := dec.Decode(&e); err != nil {
+					t.Fatalf("decode %q: %v", out, err)
+				}
+				got = append(got, e.EventID)
+			}
+			return got
+		}
+		first, second := ids(), ids()
+		if len(first) != 2 || first[0] == first[1] {
+			t.Fatalf("want two distinct IDs, got %q", first)
+		}
+		if first[0] != second[0] || first[1] != second[1] {
+			t.Fatalf("replay changed IDs: %q then %q", first, second)
+		}
+		for i, line := range []uint64{2, 3} {
+			want, err := cybersecurity.NormalizeEVE([]byte(alert), "capture_1", line, "public_1", time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if first[i] != want.EventID {
+				t.Fatalf("alert on line %d has ID %q, want %q", line, first[i], want.EventID)
+			}
 		}
 	})
 	t.Run("events before a bad line are still emitted", func(t *testing.T) {

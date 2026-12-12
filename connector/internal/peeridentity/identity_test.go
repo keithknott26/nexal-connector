@@ -380,9 +380,6 @@ func TestPutFailureIsPropagatedAndNothingIsReportedCreated(t *testing.T) {
 	if created || got.PrivateKey != nil {
 		t.Fatal("EnsureIdentity reported an identity after a failed write")
 	}
-	if err := StoreIdentity(ctx, nil, id); err == nil {
-		t.Fatal("StoreIdentity accepted a nil secrets store")
-	}
 }
 
 func TestStoreIdentityRequiresASecretsStore(t *testing.T) {

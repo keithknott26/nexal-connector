@@ -382,3 +382,25 @@ func TestOpenRuntimeFailureIsReturnedAndNothingRuns(t *testing.T) {
 		t.Fatal("files left behind")
 	}
 }
+
+func TestRejectedLeaseOrBundleClosesSessionWithoutDownload(t *testing.T) {
+	cases := map[string]func(*fake){
+		"lease schema":     func(f *fake) { f.session.Lease.SchemaVersion = 2 },
+		"bundle signature": func(f *fake) { f.session.Bundle.Signature = base64.StdEncoding.EncodeToString(make([]byte, 64)) },
+	}
+	for name, mutate := range cases {
+		f, m := fixture(t)
+		mutate(f)
+		ran := false
+		m.Run = func(context.Context, string, string) error { ran = true; return nil }
+		if err := m.once(context.Background()); err != ErrClosed {
+			t.Fatalf("%s: err = %v, want ErrClosed", name, err)
+		}
+		if f.opens != 1 || f.downloads != 0 || f.closed != 1 || ran {
+			t.Fatalf("%s: opens=%d downloads=%d closed=%d ran=%v", name, f.opens, f.downloads, f.closed, ran)
+		}
+		if entries, _ := os.ReadDir(m.Root); len(entries) != 0 {
+			t.Fatalf("%s: session directory created before verification", name)
+		}
+	}
+}

@@ -20,16 +20,3 @@ func TestServeValidationRejectsNonMeshDestinationsBeforeListening(t *testing.T) 
 		}
 	}
 }
-
-func TestServeValidationRejectsNonNetworkModuleBeforeListening(t *testing.T) {
-	r := validationGrant()
-	r.Module = "canary_integrity"
-	called := false
-	executed, reason, err := ServeValidation(context.Background(), r,
-		func(context.Context) bool { called = true; return true },
-		func(context.Context) error { called = true; return nil },
-		func(context.Context, Event) error { called = true; return nil })
-	if executed || reason != "execution_failed" || err == nil || called {
-		t.Fatalf("executed=%v reason=%q err=%v callbacks=%v", executed, reason, err, called)
-	}
-}

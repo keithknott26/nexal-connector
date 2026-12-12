@@ -154,3 +154,35 @@ func TestPlanMLXSkipsIneligiblePeersAndBestFits(t *testing.T) {
 		t.Fatalf("placement depends on peer order: %+v vs %+v", plan.Ranks, plan2.Ranks)
 	}
 }
+
+// A peer that cannot run the requested backend, runs a different pinned MLX or
+// mlx-lm, or has already promised more memory than it can offer must not count
+// toward the rank total: the fixture needs both peers, so each exclusion alone
+// must make planning fail as unsupported rather than place a rank there.
+func TestPlanMLXSkipsPeersWithoutBackendPinnedVersionsOrFreeMemory(t *testing.T) {
+	for name, change := range map[string]func(*MLXPeer){
+		"backend missing":        func(p *MLXPeer) { p.Backends = []MLXBackend{JACCL} },
+		"no backends":            func(p *MLXPeer) { p.Backends = nil },
+		"mlx version differs":    func(p *MLXPeer) { p.MLXVersion = "other-mlx" },
+		"mlx-lm version differs": func(p *MLXPeer) { p.MLXLMVersion = "other-mlx-lm" },
+		"reservation exceeds":    func(p *MLXPeer) { p.ReservedMemory = p.ApprovedMemory + 1 },
+	} {
+		req := placementFixture()
+		change(&req.Peers[1])
+		if plan, err := PlanMLX(req); !errors.Is(err, ErrUnsupported) {
+			t.Fatalf("%s: peer counted, plan %+v err %v", name, plan, err)
+		}
+	}
+	// A reservation is subtracted from the smaller of approved and measured
+	// memory, so a peer whose headroom only just covers its rank stays usable.
+	req := placementFixture()
+	req.Peers[1].MeasuredHeadroom = 750
+	req.Peers[1].ReservedMemory = 50
+	plan, err := PlanMLX(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := plan.Ranks[1]; got.DeviceID != req.Peers[1].DeviceID || got.UsableBytes != 700 || got.RequiredBytes != 700 {
+		t.Fatalf("unexpected rank 1 placement %+v", got)
+	}
+}

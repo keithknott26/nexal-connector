@@ -202,3 +202,45 @@ func TestExerciseChecksCancelledContextAndMissingDirectory(t *testing.T) {
 		t.Fatal("testIntegrity must fail when the scratch directory cannot be created")
 	}
 }
+
+func TestRunExercisesFailsWhenCanaryDirectoryIsMissing(t *testing.T) {
+	// Mkdir fails with ENOENT, not ErrExist, so the run must stop before
+	// creating a journal or delivering anything.
+	missing := filepath.Join(t.TempDir(), "absent")
+	err := Canary{Directory: missing}.RunExercises(context.Background(), func(context.Context, Event) error {
+		t.Fatal("delivered without an exercise directory")
+		return nil
+	})
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("err=%v, want ErrNotExist", err)
+	}
+	if _, statErr := os.Stat(missing); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("missing canary directory was created: %v", statErr)
+	}
+}
+
+func TestRunExercisesCancelledMidDeliveryKeepsJournalForRetry(t *testing.T) {
+	dir := t.TempDir()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	delivered := 0
+	err := Canary{Directory: dir}.RunExercises(ctx, func(context.Context, Event) error {
+		delivered++
+		cancel()
+		return nil
+	})
+	if !errors.Is(err, context.Canceled) || delivered != 1 {
+		t.Fatalf("err=%v delivered=%d, want Canceled after one delivery", err, delivered)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "security-exercises", "pending.json"))
+	if err != nil {
+		t.Fatalf("journal must survive cancellation: %v", err)
+	}
+	var pending []Event
+	if err = json.Unmarshal(data, &pending); err != nil || len(pending) != 3 {
+		t.Fatalf("journal=%s err=%v, want all three events retained", data, err)
+	}
+	if _, err = os.Stat(filepath.Join(dir, "security-exercises", "pending.tmp")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("temporary journal left behind: %v", err)
+	}
+}

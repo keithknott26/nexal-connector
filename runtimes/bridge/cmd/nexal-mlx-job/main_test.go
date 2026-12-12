@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -55,5 +57,40 @@ func TestCLIErrorCodes(t *testing.T) {
 			strings.Contains(diagnostics.String(), "SECRET") {
 			t.Fatalf("status=%d output=%q", status, diagnostics.String())
 		}
+	}
+}
+
+// With every required flag present, an owner policy that cannot be loaded must
+// stop the job before admission or the runtime is touched, with a stable code
+// and without echoing the policy path or any other argument.
+func TestCLIRejectsUnloadableOwnerPolicyWithoutLeakingPath(t *testing.T) {
+	dir := t.TempDir()
+	missing := filepath.Join(dir, "SECRET_owner.json")
+	garbage := filepath.Join(dir, "SECRET_garbage.json")
+	if err := os.WriteFile(garbage, []byte("SECRET_PROMPT not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, owner := range []string{missing, garbage, "relative/SECRET_owner.json"} {
+		args := []string{
+			"--owner-policy", owner,
+			"--admission", filepath.Join(dir, "SECRET_admission.json"),
+			"--prompt-file", filepath.Join(dir, "SECRET_prompt.txt"),
+			"--attempt-id", "SECRET_ATTEMPT",
+			"--model-manifest-sha256", strings.Repeat("a", 64),
+		}
+		var out, diagnostics bytes.Buffer
+		code := run(context.Background(), args, &out, &diagnostics)
+		if code != 2 || out.Len() != 0 || strings.Contains(diagnostics.String(), "SECRET") ||
+			!strings.Contains(diagnostics.String(), "OWNER_POLICY_REJECTED") {
+			t.Fatalf("owner=%q code=%d stdout=%q stderr=%q", owner, code, out.String(), diagnostics.String())
+		}
+	}
+}
+
+func TestCLIErrorCodeForInputRejection(t *testing.T) {
+	var diagnostics bytes.Buffer
+	if status := emitError(&diagnostics, bridge.ErrInput); status != 2 ||
+		!strings.Contains(diagnostics.String(), "INPUT_REJECTED") {
+		t.Fatalf("status=%d output=%q", status, diagnostics.String())
 	}
 }

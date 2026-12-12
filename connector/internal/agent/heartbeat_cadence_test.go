@@ -72,3 +72,37 @@ func TestBackgroundHeartbeatDefersOnlyPeriodicRequests(t *testing.T) {
 		t.Fatal("runnable heartbeat was deferred")
 	}
 }
+
+func TestHeartbeatCadenceHonorsSaneServerInterval(t *testing.T) {
+	a, _ := testAgent(t)
+	a.devPull = true
+	cases := []struct {
+		name   string
+		server time.Duration
+		want   time.Duration
+	}{
+		{"unset falls back", 0, 15 * time.Second},
+		{"below floor ignored", 4 * time.Second, 15 * time.Second},
+		{"floor accepted", 5 * time.Second, 5 * time.Second},
+		{"mid-range accepted", 90 * time.Second, 90 * time.Second},
+		{"ceiling accepted", 10 * time.Minute, 10 * time.Minute},
+		{"above ceiling ignored", 11 * time.Minute, 15 * time.Second},
+		{"negative ignored", -time.Minute, 15 * time.Second},
+	}
+	for _, tc := range cases {
+		a.serverHeartbeatInterval = tc.server
+		if got := a.hostHeartbeatIntervalLocked(); got != tc.want {
+			t.Errorf("%s: server=%v got %v want %v", tc.name, tc.server, got, tc.want)
+		}
+	}
+	// A sane server interval also overrides the idle/paused back-off.
+	a.cfg.Paused = true
+	a.serverHeartbeatInterval = 30 * time.Second
+	if got := a.hostHeartbeatIntervalLocked(); got != 30*time.Second {
+		t.Fatalf("paused with server interval: got %v", got)
+	}
+	a.serverHeartbeatInterval = time.Hour
+	if got := a.hostHeartbeatIntervalLocked(); got != 5*time.Minute {
+		t.Fatalf("paused with out-of-range server interval: got %v", got)
+	}
+}

@@ -45,7 +45,13 @@ func (m Manifest) same(o Manifest) bool {
 
 // Addresses lists private interface IPs, not proof of a direct physical LAN.
 func Addresses() ([]string, error) {
-	addrs, err := net.InterfaceAddrs()
+	return addresses(net.InterfaceAddrs)
+}
+
+// addresses filters list's result to unique private IPs, in first-seen order.
+// The same IP can be bound to several interfaces; it is reported once.
+func addresses(list func() ([]net.Addr, error)) ([]string, error) {
+	addrs, err := list()
 	if err != nil {
 		return nil, err
 	}

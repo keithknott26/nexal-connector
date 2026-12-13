@@ -207,8 +207,10 @@ func TestCollectLiveIsNoOpOffDarwin(t *testing.T) {
 	if calls != 0 {
 		t.Fatal("collectLive ran darwin-only tools off darwin", calls)
 	}
-	if info.CPUUsagePercent != nil || info.MemoryUsedBytes != nil || info.IdleSeconds != nil || info.LoadAverage1m != nil || info.LastTimeMachineBackupAt != "" {
-		t.Fatal("live metrics set off darwin", info)
+	if info.MemoryBytes != 1<<30 || info.CPUUsagePercent != nil || info.MemoryUsedBytes != nil ||
+		info.MemoryAvailableBytes != nil || info.IdleSeconds != nil || info.LoadAverage1m != nil ||
+		info.LastTimeMachineBackupAt != "" {
+		t.Fatal("collectLive modified info off darwin", info)
 	}
 }
 

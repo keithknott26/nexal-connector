@@ -130,7 +130,7 @@ func TestMLXHelperProcess(t *testing.T) {
 		_, _ = os.Stdout.Write(data)
 	case "failure":
 		fmt.Fprint(os.Stderr, "SECRET_PROMPT /private/owner/token\n")
-		fmt.Fprint(os.Stdout, "PRIVATE_OUTPUT")
+		_, _ = fmt.Fprint(os.Stdout, "PRIVATE_OUTPUT")
 		os.Exit(9)
 	case "sleep":
 		time.Sleep(30 * time.Second)

@@ -81,7 +81,8 @@ func runComparison(ctx context.Context, plan ComparisonPlan, acquire AcquireComp
 	if err != nil {
 		return result, err
 	}
-	if !((a == "qwen3" && b == "phi3") || (a == "phi3" && b == "qwen3")) || !validDigest(ad) || !validDigest(bd) || ad == bd {
+	qwenPhiPair := (a == "qwen3" && b == "phi3") || (a == "phi3" && b == "qwen3")
+	if !qwenPhiPair || !validDigest(ad) || !validDigest(bd) || ad == bd {
 		return result, ErrPolicy
 	}
 	prompt, err := readLocalFile(plan.PromptPath, 16*1024, false, false)

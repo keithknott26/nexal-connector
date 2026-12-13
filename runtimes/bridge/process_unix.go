@@ -51,7 +51,8 @@ func readLocalFile(path string, limit int, private, executable bool) ([]byte, er
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	// Read-only descriptor: a Close error cannot lose data.
+	defer func() { _ = f.Close() }()
 	data, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))
 	if err != nil || len(data) > limit {
 		return nil, ErrInput

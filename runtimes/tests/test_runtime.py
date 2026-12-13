@@ -611,6 +611,24 @@ class ManifestStructureTests(LocalFixture):
         with self.assertRaisesRegex(Rejected, "unpinned or missing files"):
             self.verify()
 
+    def test_pinned_files_must_be_allowlisted_types(self):
+        self.files["model.py"] = b"raise SystemExit('not executed')"
+        self.assertRejects("model file type is not allowlisted")
+
+    def test_each_file_digest_must_be_lowercase_sha256_text(self):
+        # The manifest is written by hand here: pin_model would recompute the
+        # well-formed digest. Uppercase is the right digest in the wrong
+        # spelling, so only the format check can be what refuses it.
+        good = digest(self.files["config.json"])
+        for value in (good.upper(), good[:63], good + "0", None, 1, [good]):
+            with self.subTest(digest=value):
+                files = {name: digest(data) for name, data in self.files.items()}
+                files["config.json"] = value
+                data = json.dumps({**self.manifest, "files": files}, sort_keys=True).encode()
+                self.write(self.model / "nexal-model-manifest.json", data)
+                with self.assertRaisesRegex(Rejected, "each model file requires a SHA-256 digest"):
+                    verify_model(str(self.model), digest(data))
+
     def test_model_and_tokenizer_configuration_required(self):
         self.drop("tokenizer_config.json")
         self.assertRejects("model and tokenizer configuration required")

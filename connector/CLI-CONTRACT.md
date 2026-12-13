@@ -472,6 +472,23 @@ or persist it. The coordinator still authorizes the credential request.
   in. An unenrolled computer fails locally with `not_enrolled`; coordinator `forbidden` means the host has no
   active owner/network.
 
+### Peer names (`nexal peer-names`)
+
+- `nexal peer-names --action list` prints `{"names":[{"address","name","updatedAt"}]}` exactly as
+  `GET /api/v2/hosts/{hostId}/peer-names` returns it.
+- `nexal peer-names --action set --address 100.x.y.z` reads the new name from standard input (the first line of
+  at most 1024 bytes; surrounding whitespace is trimmed, an empty name removes it) and prints the coordinator's
+  `PUT /api/v2/hosts/{hostId}/peer-names/{address}` response `{"address","name"}` unchanged.
+- `--address` must be an IPv4 address in the secure-network range `100.64.0.0/10`; `list` takes no `--address`.
+  A name is at most 60 characters of valid UTF-8 with no control characters.
+- Failure: exit status 1 and `{"error":{"code","message"}}` on stderr. Local codes are `invalid_arguments`,
+  `invalid_name` and `not_enrolled`; coordinator codes pass through. Authenticates with the enrolled host
+  credential, like `sandbox`.
+
+### Version (`nexal version`)
+
+`nexal version` prints `{"version":"X.Y.Z"}` and reads no configuration, credential or network.
+
 ### AI inference preflight (`nexal inference preflight`)
 
 - `nexal inference preflight [--json] [--runtime-owner-policy /absolute/owner-policy.json] [--config path]` is a

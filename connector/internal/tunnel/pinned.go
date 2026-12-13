@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
 	"runtime"
 	"strings"
 
@@ -66,8 +67,24 @@ func parsePinned(raw string) (pinned, error) {
 	return p, nil
 }
 
+// pinnedKeys is the exact spelling of every key the struct reads.
+var pinnedKeys = func() map[string]bool {
+	keys := map[string]bool{}
+	t := reflect.TypeOf(pinned{})
+	for i := 0; i < t.NumField(); i++ {
+		keys[t.Field(i).Tag.Get("json")] = true
+	}
+	return keys
+}()
+
 // rejectDuplicateKeys walks the top-level object's keys. It is only called once
 // the strict decode has succeeded, so raw is known to be a single JSON object.
+//
+// encoding/json matches keys to fields case-insensitively, so DisallowUnknownFields
+// lets "SHA256" through as the sha256 field, and {"sha256":"a","SHA256":"b"} would
+// decode as "b" while the script's case-sensitive sed reads "a". Every key must
+// therefore be spelled exactly as the struct tag, which also makes the exact-match
+// duplicate check below cover every way of naming a field twice.
 func rejectDuplicateKeys(raw string) error {
 	dec := json.NewDecoder(strings.NewReader(raw))
 	if _, err := dec.Token(); err != nil { // opening '{'
@@ -80,6 +97,9 @@ func rejectDuplicateKeys(raw string) error {
 			return fmt.Errorf("pinned.json: %w", err)
 		}
 		key, _ := tok.(string)
+		if !pinnedKeys[key] {
+			return fmt.Errorf("pinned.json: key %q is not spelled as expected", key)
+		}
 		if seen[key] {
 			return fmt.Errorf("pinned.json: key %q appears more than once", key)
 		}

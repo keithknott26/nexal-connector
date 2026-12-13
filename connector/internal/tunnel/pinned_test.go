@@ -113,6 +113,10 @@ func TestParsePinnedRejectsUnknownFieldsAndMalformedJSON(t *testing.T) {
 		"duplicate key":     `{"version":"1","sha256":"aa","sha256":"bb"}`,
 		"trailing document": `{"version":"1"}{"version":"2"}`,
 		"trailing garbage":  `{"version":"1"} x`,
+		// encoding/json folds case when matching fields; the script's sed does not.
+		"case-variant duplicate": `{"version":"1","sha256":"aa","SHA256":"bb"}`,
+		"case-variant key":       `{"version":"1","Sha256":"aa"}`,
+		"unicode-fold key":       `{"version":"1","ſha256":"aa"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := parsePinned(raw); err == nil {

@@ -323,6 +323,11 @@ func TestSealRejectsBadBindingKeyAndOversizeBundle(t *testing.T) {
 		t.Fatalf("malformed recipient key = %v", err)
 	}
 
+	if _, err := Seal(tx, fp, Bundle{"a": []byte("x")}); err == nil ||
+		!strings.Contains(err.Error(), "unexpected pager credentials") {
+		t.Fatalf("non-pager bundle sealed: %v", err)
+	}
+
 	big := Bundle{}
 	for name, data := range b {
 		big[name] = data
@@ -388,9 +393,10 @@ func sealRaw(t *testing.T, tx client.Transfer, key *mlkem.DecapsulationKey768, p
 func TestOpenRejectsAuthenticatedButMalformedBundleJSON(t *testing.T) {
 	_, tx, key := fixture(t)
 	for name, tc := range map[string]struct{ plain, want string }{
-		"duplicate keys": {`{"a":"eA==","a":"eQ=="}`, "ambiguous bundle JSON"},
-		"not an object":  {`[1,2]`, "ambiguous bundle JSON"},
-		"wrong value":    {`{"a":1}`, "invalid bundle JSON"},
+		"duplicate keys":     {`{"a":"eA==","a":"eQ=="}`, "ambiguous bundle JSON"},
+		"not an object":      {`[1,2]`, "ambiguous bundle JSON"},
+		"wrong value":        {`{"a":1}`, "invalid bundle JSON"},
+		"not a pager bundle": {`{"a":"eA=="}`, "unexpected pager credentials"},
 	} {
 		ct := sealRaw(t, tx, key, []byte(tc.plain))
 		bad := tx

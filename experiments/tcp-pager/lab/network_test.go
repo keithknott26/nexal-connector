@@ -127,3 +127,21 @@ func TestEndpointLoopbackLabel(t *testing.T) {
 		}
 	}
 }
+
+func TestEndpointConnectionMalformedAndNonLocal(t *testing.T) {
+	// No port, or nothing parseable: there is no host to look up at all.
+	for _, endpoint := range []string{"", "127.0.0.1", "not an endpoint", "[::1"} {
+		if got := EndpointConnection(endpoint); got != "Unknown connection type" {
+			t.Fatalf("%q: got %q", endpoint, got)
+		}
+	}
+	// A well-formed endpoint that is neither loopback nor one of this machine's
+	// private addresses (TEST-NET-1 is never private, so never collected) must
+	// not borrow a local interface's label; a hostname is never resolved.
+	for _, endpoint := range []string{"192.0.2.1:9443", "donor.local:9443"} {
+		got := EndpointConnection(endpoint)
+		if got != "Unknown connection type (interface metadata unavailable)" {
+			t.Fatalf("%q: got %q", endpoint, got)
+		}
+	}
+}

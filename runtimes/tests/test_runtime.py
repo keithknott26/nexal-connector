@@ -417,6 +417,17 @@ class RingTests(LocalFixture):
         path, sha = self.hosts(accepted)
         self.assertEqual(validate_hostfile(path, sha, 7), accepted)
 
+    def test_hostfile_must_be_utf8_without_a_byte_order_mark(self):
+        # The Go planner writes UTF-8 only; json.loads on bytes would also
+        # accept these encodings, so the decode has to be explicit.
+        text = json.dumps([["192.168.1.10:5100"], ["192.168.1.11:5100"]])
+        for encoding in ("utf-8-sig", "utf-16", "utf-16-le", "utf-16-be",
+                         "utf-32", "utf-32-le", "utf-32-be"):
+            data = text.encode(encoding)
+            path = self.write(self.root / "hosts.json", data)
+            with self.subTest(encoding=encoding), self.assertRaises(Rejected):
+                validate_hostfile(path, digest(data), 0)
+
     def test_deeply_nested_hostfile_is_rejected_not_a_crash(self):
         data = b"[" * 30000 + b"]" * 30000
         path = self.write(self.root / "hosts.json", data)

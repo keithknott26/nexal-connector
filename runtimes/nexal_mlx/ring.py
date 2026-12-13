@@ -19,7 +19,12 @@ def validate_hostfile(path: str, expected_digest: str, rank: int) -> list:
     if digest(data) != expected_digest:
         raise Rejected("ring hostfile changed")
     try:
-        hosts = json.loads(data)
+        # Decoded as UTF-8 and nothing else, as strict_json does. Handed bytes,
+        # json.loads guesses the encoding and also reads UTF-16, UTF-32 and a
+        # UTF-8 byte order mark; the Go planner only ever writes UTF-8, so a
+        # hostfile in any other encoding is not one it produced. A mark that
+        # survives decoding is refused by the parser as a ValueError.
+        hosts = json.loads(data.decode("utf-8"))
     except (ValueError, UnicodeError, RecursionError) as error:
         # RecursionError: a hostfile that is mostly "[" exhausts the parser's
         # stack, and that is not a ValueError.

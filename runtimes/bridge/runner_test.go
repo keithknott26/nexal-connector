@@ -560,6 +560,7 @@ func TestPolicyAndInputRejectionsBeforeLaunch(t *testing.T) {
 }
 
 func TestLoadOwnerPolicy(t *testing.T) {
+	const zeroDigest = "0000000000000000000000000000000000000000000000000000000000000000"
 	f := newFixture(t)
 	path := filepath.Join(f.dir, "owner.json")
 	data := putJSON(t, path, f.owner)
@@ -570,11 +571,20 @@ func TestLoadOwnerPolicy(t *testing.T) {
 	for name, bad := range map[string][]byte{
 		"duplicate-top":          bytes.Replace(data, []byte(`"entry_sha256":`), []byte(`"entry_sha256":"ignored","entry_sha256":`), 1),
 		"duplicate-installation": bytes.Replace(data, []byte(`"python":`), []byte(`"python":"ignored","python":`), 1),
-		"duplicate-runtime-hash": bytes.Replace(data, []byte(`"nexal_mlx/cli.py":`), []byte(`"nexal_mlx/cli.py":"ignored","nexal_mlx/cli.py":`), 1),
-		"unknown":                append([]byte(`{"unsafe":true,`), data[1:]...),
-		"trailing":               append(append([]byte{}, data...), []byte("{}")...),
+		// The shadowed value is a well-formed digest so only duplicate detection can
+		// reject it; a malformed one would fail the digest check first and hide a
+		// regression in the duplicate check.
+		"duplicate-runtime-hash":  bytes.Replace(data, []byte(`"nexal_mlx/cli.py":`), []byte(`"nexal_mlx/cli.py":"`+zeroDigest+`","nexal_mlx/cli.py":`), 1),
+		"uppercase-runtime-hash":  bytes.Replace(data, []byte(`"nexal_mlx/cli.py":"`+f.owner.RuntimeFilesSHA256["nexal_mlx/cli.py"]), []byte(`"nexal_mlx/cli.py":"`+strings.ToUpper(f.owner.RuntimeFilesSHA256["nexal_mlx/cli.py"])), 1),
+		"short-runtime-hash":      bytes.Replace(data, []byte(`"nexal_mlx/cli.py":"`+f.owner.RuntimeFilesSHA256["nexal_mlx/cli.py"]), []byte(`"nexal_mlx/cli.py":"`+zeroDigest[:62]), 1),
+		"non-string-runtime-hash": bytes.Replace(data, []byte(`"nexal_mlx/cli.py":"`+f.owner.RuntimeFilesSHA256["nexal_mlx/cli.py"]+`"`), []byte(`"nexal_mlx/cli.py":1`), 1),
+		"unknown":                 append([]byte(`{"unsafe":true,`), data[1:]...),
+		"trailing":                append(append([]byte{}, data...), []byte("{}")...),
 	} {
 		t.Run(name, func(t *testing.T) {
+			if bytes.Equal(bad, data) {
+				t.Fatal("fixture mutation did not apply")
+			}
 			put(t, path, bad, 0600)
 			if _, err := LoadOwnerPolicy(path); err != ErrPolicy {
 				t.Fatalf("invalid owner policy accepted: %v", err)

@@ -44,16 +44,21 @@ func (b *boundedOutput) Write(p []byte) (int, error) {
 	return b.buffer.Write(p)
 }
 
+// cleanLabel makes a hardware-port name safe to print in the terminal menu.
+// Port names are user-editable, so besides C0/C1 controls it drops Unicode
+// format characters (category Cf): bidi overrides such as U+202E can reorder
+// the rest of a menu line so the IP or connection type reads differently from
+// what is selected, and zero-width characters can disguise one name as another.
 func cleanLabel(s string) string {
 	s = strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
 			return -1
 		}
 		return r
 	}, s)
 	r := []rune(strings.TrimSpace(s))
 	if len(r) > 120 {
-		r = r[:120]
+		r = []rune(strings.TrimSpace(string(r[:120])))
 	}
 	return string(r)
 }

@@ -114,6 +114,17 @@ func TestMetadataOutputBoundAndTerminalSanitization(t *testing.T) {
 	if len([]rune(cleanLabel(strings.Repeat("x", 200)))) != 120 {
 		t.Fatal("unbounded label")
 	}
+	// Bidi overrides and zero-width characters are format (Cf), not control,
+	// characters; they must not survive into the printed menu.
+	for _, spoof := range []string{"Wi\u200b-Fi", "\u202eEthernet\u202c", "Wi-Fi\u2066\u2069", "\ufeffWi-Fi\u200d"} {
+		if got := cleanLabel(spoof); got != "Wi-Fi" && got != "Ethernet" {
+			t.Fatalf("cleanLabel(%q) = %q", spoof, got)
+		}
+	}
+	// Truncation must not leave trailing whitespace from the cut point.
+	if got := cleanLabel(strings.Repeat("x", 119) + "  tail"); got != strings.Repeat("x", 119) {
+		t.Fatalf("truncated label kept trailing space: %q", got)
+	}
 	ports := parseHardwarePorts("Hardware Port: Ethernet\n\nDevice: en0\nDevice: en1\n")
 	if len(ports) != 0 {
 		t.Fatal("stale hardware port reused")

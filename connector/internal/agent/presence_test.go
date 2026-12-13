@@ -11,6 +11,7 @@ import (
 
 	"nexal/connector/internal/client"
 	"nexal/connector/internal/presence"
+	"nexal/connector/internal/sysinfo"
 	"nexal/connector/internal/wol"
 )
 
@@ -52,6 +53,38 @@ func TestStatusPresenceAndWakeShape(t *testing.T) {
 	got = a.Snapshot().Presence
 	if got.Connected || got.Detail != "cannot reach the coordinator" || !reflect.DeepEqual(got.Online, []string{"a"}) {
 		t.Fatalf("disconnected presence = %+v", got)
+	}
+}
+
+// TestPresenceStatusHostsAndDefaults covers the remaining presence shaping:
+// per-host info is emitted sorted by host id with its Online flag taken from
+// the online list, a nil Online slice is never serialised as null, and a
+// disconnected stream with no recorded error still gets a human Detail.
+func TestPresenceStatusHostsAndDefaults(t *testing.T) {
+	a, _ := testAgent(t)
+	a.presence = fakePresence{presence.Snapshot{
+		Connected: true,
+		Online:    []string{"b"},
+		Infos:     map[string]sysinfo.Info{"c": {ExitNodeStatus: "off"}, "b": {CanaryStatus: "ok"}, "a": {}},
+	}}
+	got := a.Snapshot().Presence
+	want := []PresenceHost{
+		{HostID: "a", Online: false, Info: sysinfo.Info{}},
+		{HostID: "b", Online: true, Info: sysinfo.Info{CanaryStatus: "ok"}},
+		{HostID: "c", Online: false, Info: sysinfo.Info{ExitNodeStatus: "off"}},
+	}
+	if !reflect.DeepEqual(got.Hosts, want) || got.Detail != "" || got.UpdatedAt != "" {
+		t.Fatalf("connected presence with infos = %+v", got)
+	}
+
+	a.presence = fakePresence{presence.Snapshot{}}
+	got = a.Snapshot().Presence
+	if got.Online == nil || len(got.Online) != 0 || got.Hosts == nil || got.Detail != "not connected" {
+		t.Fatalf("empty disconnected presence = %+v", got)
+	}
+	b, _ := json.Marshal(got)
+	if string(b) != `{"hosts":[],"connected":false,"online":[],"updatedAt":"","detail":"not connected"}` {
+		t.Fatalf("empty disconnected presence JSON = %s", b)
 	}
 }
 

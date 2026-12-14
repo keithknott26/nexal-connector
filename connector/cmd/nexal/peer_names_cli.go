@@ -56,6 +56,9 @@ func peerNamesCommand(ctx context.Context, args []string) error {
 	return runPeerNames(ctx, api, c.HostID, *action, *address, os.Stdin, os.Stdout)
 }
 
+// maxPeerNameLine bounds the stdin line `peer-names set` reads its name from.
+const maxPeerNameLine = 1024
+
 type peerNamesAPI interface {
 	PeerNames(ctx context.Context, hostID string) (json.RawMessage, error)
 	SetPeerName(ctx context.Context, hostID, address, name string) (json.RawMessage, error)
@@ -87,11 +90,17 @@ func runPeerNames(ctx context.Context, api peerNamesAPI, hostID, action, address
 	case "list":
 		body, err = api.PeerNames(ctx, hostID)
 	case "set":
-		raw, rerr := io.ReadAll(io.LimitReader(in, 1024))
+		// One byte past the limit is read so an overlong first line is refused
+		// rather than truncated: cut at 1024 bytes, a line of padding followed by
+		// a name read as blank, and a blank name REMOVES the peer's name.
+		raw, rerr := io.ReadAll(io.LimitReader(in, maxPeerNameLine+1))
 		if rerr != nil {
 			return rerr
 		}
 		line, _, _ := strings.Cut(string(raw), "\n")
+		if len(line) > maxPeerNameLine {
+			return &codedError{code: "invalid_name", err: errors.New("the name line is too long")}
+		}
 		name, cerr := client.CleanPeerName(line)
 		if cerr != nil {
 			return &codedError{code: "invalid_name", err: cerr}

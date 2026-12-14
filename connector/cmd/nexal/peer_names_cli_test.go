@@ -189,6 +189,30 @@ func TestPeerNamesSetHandlesCRLFAndOverlongInput(t *testing.T) {
 	}
 }
 
+// A first line past the read limit must be refused, never truncated: padding
+// that filled the limit used to leave a blank name, which removes the name.
+func TestPeerNamesSetRefusesOverlongPaddedLineInsteadOfRemovingName(t *testing.T) {
+	for _, input := range []string{
+		strings.Repeat(" ", maxPeerNameLine) + "Build box\n",
+		strings.Repeat(" ", maxPeerNameLine+1),
+	} {
+		api := &fakePeerNames{address: "untouched"}
+		var out bytes.Buffer
+		err := runPeerNames(context.Background(), api, "host_1", "set", "100.86.1.1", strings.NewReader(input), &out)
+		var ce *codedError
+		if !errors.As(err, &ce) || ce.code != "invalid_name" || api.address != "untouched" || out.Len() != 0 {
+			t.Fatalf("len %d: err=%v api=%+v output=%q", len(input), err, api, out.String())
+		}
+	}
+	// A line exactly at the limit is still read.
+	api := &fakePeerNames{}
+	var out bytes.Buffer
+	input := strings.Repeat(" ", maxPeerNameLine-len("Build box")) + "Build box\nignored"
+	if err := runPeerNames(context.Background(), api, "host_1", "set", "100.86.1.1", strings.NewReader(input), &out); err != nil || api.name != "Build box" {
+		t.Fatalf("err=%v name=%q", err, api.name)
+	}
+}
+
 type failingPeerNamesWriter struct{ err error }
 
 func (w failingPeerNamesWriter) Write([]byte) (int, error) { return 0, w.err }

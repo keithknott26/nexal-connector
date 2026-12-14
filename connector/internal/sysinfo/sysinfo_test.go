@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParsers(t *testing.T) {
@@ -458,5 +459,27 @@ func TestLanAddressIsEmptyOrLocal(t *testing.T) {
 	}
 	if localRank(ip) < 0 {
 		t.Fatalf("lanAddress() = %q, outside LocalRanges", got)
+	}
+}
+
+// Collect "never fails": a statfs error or an unset Statfs hook must leave the
+// disk fields zero (unknown) rather than reporting stale or partial sizes, and
+// every report still carries a fresh UTC timestamp.
+func TestCollectLeavesDiskUnknownWhenStatfsFailsOrIsUnset(t *testing.T) {
+	absent := func(context.Context, string, ...string) ([]byte, error) { return nil, errors.New("absent") }
+	for name, statfs := range map[string]func(string) (uint64, uint64, error){
+		"error": func(string) (uint64, uint64, error) { return 500 << 30, 200 << 30, errors.New("statfs failed") },
+		"unset": nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			info := (&Collector{Run: absent, Statfs: statfs}).Collect(context.Background())
+			if info.DiskTotalBytes != 0 || info.DiskFreeBytes != 0 {
+				t.Fatalf("disk sizes reported despite %s statfs: %+v", name, info)
+			}
+			at, err := time.Parse(time.RFC3339Nano, info.ReportedAt)
+			if err != nil || at.Location() != time.UTC || time.Since(at) > time.Minute {
+				t.Fatalf("ReportedAt %q not a fresh UTC timestamp: %v", info.ReportedAt, err)
+			}
+		})
 	}
 }

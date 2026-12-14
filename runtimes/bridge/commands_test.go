@@ -3,6 +3,8 @@ package runtimebridge
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -79,6 +81,51 @@ func TestLocalPaths(t *testing.T) {
 		i.Python = path
 		if _, err := InferenceCommand(i, "/tmp/a", "/tmp/b", 1); err == nil {
 			t.Fatalf("bad path accepted: %q", path)
+		}
+	}
+}
+
+// Every peer field a rank's command depends on is validated before any command
+// is built; a single bad peer must refuse the whole plan.
+func TestRingPlanRefusesInvalidPeers(t *testing.T) {
+	cases := map[string]func(p []Peer) []Peer{
+		"one rank":            func(p []Peer) []Peer { return p[:1] },
+		"nine ranks":          func(p []Peer) []Peer { return make([]Peer, 9) },
+		"duplicate device ID": func(p []Peer) []Peer { p[1].DeviceID = p[0].DeviceID; return p },
+		"uppercase device ID": func(p []Peer) []Peer { p[0].DeviceID = strings.Repeat("A", 64); return p },
+		"short device ID":     func(p []Peer) []Peer { p[0].DeviceID = strings.Repeat("a", 62); return p },
+		"non-hex device ID":   func(p []Peer) []Peer { p[0].DeviceID = strings.Repeat("g", 64); return p },
+		"privileged port":     func(p []Peer) []Peer { p[0].Port = 1023; return p },
+		"relative hostfile":   func(p []Peer) []Peer { p[1].HostfilePath = "hosts.json"; return p },
+		"unpinned entry":      func(p []Peer) []Peer { p[1].Installation.Entry = "/opt/nexal/other.py"; return p },
+		"relative python":     func(p []Peer) []Peer { p[1].Installation.Python = "python3"; return p },
+	}
+	for name, mutate := range cases {
+		if plan, err := PlanRingSmoke("ring", mutate(peers()), true); !errors.Is(err, ErrGate) || plan.Ranks != nil {
+			t.Fatalf("%s: plan %#v err %v", name, plan, err)
+		}
+	}
+}
+
+// The hostfile is the ordered rank list and every rank's argv names its own
+// rank and the shared digest, so ranks cannot disagree about the ring.
+func TestRingPlanHostfileAndRankArgs(t *testing.T) {
+	p := peers()
+	p[1].Port = 1024
+	plan, err := PlanRingSmoke("ring", p, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `[["192.168.50.10:5100"],["192.168.50.11:1024"]]`; string(plan.Hostfile) != want {
+		t.Fatalf("hostfile %s, want %s", plan.Hostfile, want)
+	}
+	for rank, rc := range plan.Ranks {
+		args := strings.Join(rc.Command.Args, " ")
+		want := "-I -B /opt/nexal/nexal_mlx_entry.py ring-smoke --config /opt/nexal/config.json" +
+			" --hostfile /opt/nexal/hosts.json --hostfile-sha256 " + plan.HostfileSHA256 +
+			" --rank " + strconv.Itoa(rank) + " --experimental-trusted-lan"
+		if rc.Rank != rank || rc.DeviceID != p[rank].DeviceID || args != want || rc.Command.TimeoutSeconds != 35 {
+			t.Fatalf("rank %d: %#v", rank, rc)
 		}
 	}
 }

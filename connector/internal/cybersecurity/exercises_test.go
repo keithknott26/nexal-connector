@@ -227,3 +227,24 @@ func TestRunExercisesCancelledMidDeliveryKeepsJournalForRetry(t *testing.T) {
 		t.Fatalf("temporary journal left behind: %v", err)
 	}
 }
+
+// The exercise journal lives under the canary directory; a symlink planted in
+// its place must not redirect journal writes (or the delivered events) into a
+// directory the connector does not own.
+func TestRunExercisesRefusesSymlinkedExerciseDirectory(t *testing.T) {
+	dir := t.TempDir()
+	elsewhere := t.TempDir()
+	if err := os.Symlink(elsewhere, filepath.Join(dir, "security-exercises")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	err := Canary{Directory: dir}.RunExercises(context.Background(), func(context.Context, Event) error {
+		t.Fatal("delivered through a symlinked exercise directory")
+		return nil
+	})
+	if err == nil || err.Error() != "invalid exercise directory" {
+		t.Fatalf("err=%v, want invalid exercise directory", err)
+	}
+	if entries, _ := os.ReadDir(elsewhere); len(entries) != 0 {
+		t.Fatalf("symlink target was written to: %v", entries)
+	}
+}

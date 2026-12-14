@@ -183,3 +183,19 @@ func TestDiagnosticsBundleTightensExistingFile(t *testing.T) {
 		t.Fatalf("existing file was not replaced by the bundle: %.80q", data)
 	}
 }
+
+// writeOwnerOnly must report a destination it cannot open rather than claim the
+// bundle was saved, and must not create anything when the parent is missing.
+func TestWriteOwnerOnlyRefusesUnopenableDestination(t *testing.T) {
+	dir := t.TempDir()
+	if err := writeOwnerOnly(dir, []byte("bundle")); err == nil {
+		t.Fatal("writing over a directory succeeded")
+	}
+	missing := filepath.Join(dir, "missing", "bundle.txt")
+	if err := writeOwnerOnly(missing, []byte("bundle")); err == nil {
+		t.Fatal("writing under a missing directory succeeded")
+	}
+	if _, err := os.Stat(filepath.Dir(missing)); !os.IsNotExist(err) {
+		t.Fatalf("missing parent was created: %v", err)
+	}
+}

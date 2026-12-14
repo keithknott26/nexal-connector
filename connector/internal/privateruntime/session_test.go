@@ -404,3 +404,20 @@ func TestRejectedLeaseOrBundleClosesSessionWithoutDownload(t *testing.T) {
 		}
 	}
 }
+
+func TestMissingRootClosesSessionWithoutDownload(t *testing.T) {
+	f, m := fixture(t)
+	m.Root = filepath.Join(m.Root, "missing")
+	ran := false
+	m.Run = func(context.Context, string, string) error { ran = true; return nil }
+	err := m.once(context.Background())
+	if !os.IsNotExist(err) {
+		t.Fatalf("err = %v, want a not-exist error from the session directory", err)
+	}
+	if f.opens != 1 || f.downloads != 0 || f.closed != 1 || ran {
+		t.Fatalf("opens=%d downloads=%d closed=%d ran=%v", f.opens, f.downloads, f.closed, ran)
+	}
+	if _, statErr := os.Stat(m.Root); !os.IsNotExist(statErr) {
+		t.Fatalf("missing root was created: %v", statErr)
+	}
+}

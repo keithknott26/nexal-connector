@@ -428,6 +428,8 @@ enable the feature or replace/restart an installed connector.
 
 `nexal exit-route --tunnel 100.x.y.z [--disable] --config /absolute/config.json`
 
+`nexal exit-route --disable --target-device UUID [--tunnel 100.x.y.z] --config /absolute/config.json`
+
 This authenticates with this computer's host credential and configures/removes a
 route scoped to the source and chosen peer. A successful enable reports
 `configured:true`, `selectionRequired:true`, `autoApply:false`, and the exact

@@ -82,6 +82,12 @@ func ServeValidation(ctx context.Context, r ValidationRun, authorized func(conte
 	if err := r.Validate(time.Now()); err != nil {
 		return false, "execution_failed", err
 	}
+	// Checked before binding, as ValidateLocal does: a run cancelled while it was
+	// queued must not open a listener on the mesh IP only to report "cancelled"
+	// from ready (or "sensor_unavailable" if the bind then failed).
+	if err := ctx.Err(); err != nil {
+		return false, "cancelled", err
+	}
 	if r.Module != "network_canary" {
 		return false, "execution_failed", errors.New("not a network exercise")
 	}

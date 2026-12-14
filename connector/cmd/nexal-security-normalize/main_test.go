@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -165,6 +166,25 @@ func TestCLI(t *testing.T) {
 			if first[i] != want.EventID {
 				t.Fatalf("alert on line %d has ID %q, want %q", line, first[i], want.EventID)
 			}
+		}
+	})
+	// /dev/full fails every write with ENOSPC, so an alert that cannot be
+	// written must end the run with exit 1 rather than being dropped silently.
+	t.Run("unwritable output fails the run", func(t *testing.T) {
+		full, err := os.OpenFile("/dev/full", os.O_WRONLY, 0)
+		if err != nil {
+			t.Skipf("no /dev/full: %v", err)
+		}
+		defer full.Close()
+		cmd := exec.Command(bin, flags...)
+		cmd.Stdin = strings.NewReader(alert + "\n")
+		cmd.Stdout = full
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		err = cmd.Run()
+		ee, ok := err.(*exec.ExitError)
+		if !ok || ee.ExitCode() != 1 || !strings.Contains(stderr.String(), "output unavailable") {
+			t.Fatalf("err %v stderr %q", err, stderr.String())
 		}
 	})
 	t.Run("events before a bad line are still emitted", func(t *testing.T) {

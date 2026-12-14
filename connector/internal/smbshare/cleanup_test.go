@@ -101,3 +101,22 @@ func TestPreflightCleanupReplacesPlantedSymlinkWithoutTouchingTarget(t *testing.
 		t.Fatalf("state dir mode = %v, want a real private directory", st.Mode())
 	}
 }
+
+func TestCleanupReportsBothLeftoversWhenPrivateDirIsNotADirectory(t *testing.T) {
+	// A regular file at the private-dir path makes removing both the state dir
+	// and smb.conf fail with ENOTDIR, which is not "already gone": cleanup must
+	// name both leftovers rather than treat the session as cleaned up. Unlike
+	// mode bits, this holds even when the tests run as root.
+	blocker := filepath.Join(t.TempDir(), "private")
+	if err := os.WriteFile(blocker, []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	err := cleanup(blocker)
+	if err == nil {
+		t.Fatal("cleanup = nil, want a failure naming what was left behind")
+	}
+	want := "recovery session could not clean up: samba state and generated smb.conf left on this machine"
+	if err.Error() != want {
+		t.Fatalf("cleanup = %q, want %q", err, want)
+	}
+}

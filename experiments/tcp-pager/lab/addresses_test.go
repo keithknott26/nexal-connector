@@ -1,6 +1,7 @@
 package lab
 
 import (
+	"encoding/json"
 	"errors"
 	"net"
 	"reflect"
@@ -43,5 +44,18 @@ func TestAddressesPropagatesListError(t *testing.T) {
 	got, err := addresses(func() ([]net.Addr, error) { return nil, boom })
 	if !errors.Is(err, boom) || got != nil {
 		t.Fatalf("addresses = %v, %v; want nil, boom", got, err)
+	}
+}
+
+func TestAddressesEncodesEmptyArrayWhenNoPrivateIP(t *testing.T) {
+	got, err := addresses(func() ([]net.Addr, error) {
+		return []net.Addr{&net.IPNet{IP: net.ParseIP("127.0.0.1"), Mask: net.CIDRMask(8, 32)}}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(got)
+	if err != nil || string(raw) != "[]" {
+		t.Fatalf("addresses JSON = %s, %v; want []", raw, err)
 	}
 }

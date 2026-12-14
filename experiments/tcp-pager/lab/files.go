@@ -49,13 +49,15 @@ func Addresses() ([]string, error) {
 }
 
 // addresses filters list's result to unique private IPs, in first-seen order.
-// The same IP can be bound to several interfaces; it is reported once.
+// The same IP can be bound to several interfaces; it is reported once. With no
+// private IP the result is empty but non-nil, so `addresses` prints [] (as
+// `addresses --details` already does) rather than null.
 func addresses(list func() ([]net.Addr, error)) ([]string, error) {
 	addrs, err := list()
 	if err != nil {
 		return nil, err
 	}
-	var ips []string
+	ips := []string{}
 	seen := map[string]bool{}
 	for _, a := range addrs {
 		ip, _, e := net.ParseCIDR(a.String())

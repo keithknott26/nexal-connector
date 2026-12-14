@@ -94,3 +94,38 @@ func TestCLIErrorCodeForInputRejection(t *testing.T) {
 		t.Fatalf("status=%d output=%q", status, diagnostics.String())
 	}
 }
+
+// Each required flag is checked before the owner policy is opened: dropping any
+// one of them (or passing it empty) must yield INPUT_REJECTED, not the
+// OWNER_POLICY_REJECTED a missing policy file would otherwise produce, and must
+// not echo any of the remaining arguments.
+func TestCLIRejectsEachMissingRequiredFlagBeforeLoadingPolicy(t *testing.T) {
+	dir := t.TempDir()
+	required := [][2]string{
+		{"--owner-policy", filepath.Join(dir, "SECRET_owner.json")},
+		{"--admission", filepath.Join(dir, "SECRET_admission.json")},
+		{"--prompt-file", filepath.Join(dir, "SECRET_prompt.txt")},
+		{"--attempt-id", "SECRET_ATTEMPT"},
+		{"--model-manifest-sha256", strings.Repeat("a", 64)},
+	}
+	for skip := range required {
+		for _, empty := range []bool{false, true} {
+			var args []string
+			for i, f := range required {
+				switch {
+				case i != skip:
+					args = append(args, f[0], f[1])
+				case empty:
+					args = append(args, f[0], "")
+				}
+			}
+			var out, diagnostics bytes.Buffer
+			code := run(context.Background(), args, &out, &diagnostics)
+			if code != 2 || out.Len() != 0 || strings.Contains(diagnostics.String(), "SECRET") ||
+				!strings.Contains(diagnostics.String(), "INPUT_REJECTED") {
+				t.Fatalf("without %s (empty=%v): code=%d stdout=%q stderr=%q",
+					required[skip][0], empty, code, out.String(), diagnostics.String())
+			}
+		}
+	}
+}

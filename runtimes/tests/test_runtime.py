@@ -284,6 +284,19 @@ class AdmissionTests(LocalFixture):
         self.assertEqual(runtime.memory_required(self.manifest, 100, 10), 2256)
         self.assertEqual(runtime.memory_required(self.manifest, 4096, 128), 9928)
 
+    def test_memory_estimate_refuses_token_counts_outside_the_approved_window(self):
+        # Both edges of each window are accepted.
+        for context, output in ((1, 1), (4096, 512)):
+            with self.subTest(context=context, output=output):
+                runtime.memory_required(self.manifest, context, output)
+        # `True` and `4096.0` compare equal to integers in Python, so only an
+        # exact int type check keeps them out of the estimate.
+        for context, output in ((0, 1), (4097, 1), (True, 1), (4096.0, 1), ("1", 1),
+                                (1, 0), (1, 513), (1, True), (1, 1.0), (1, None)):
+            with self.subTest(context=context, output=output), \
+                    self.assertRaisesRegex(Rejected, "outside approved bounds"):
+                runtime.memory_required(self.manifest, context, output)
+
     def test_grant_accepts_fresh_headroom(self):
         grant = runtime.verify_admission(self.admission(), 1000, self.model_hash, now=1001)
         self.assertEqual(grant["attempt_id"], "test-attempt")
@@ -350,6 +363,18 @@ class CLITests(LocalFixture):
         with patch.object(runtime.importlib, "import_module") as importer:
             with self.assertRaises(Rejected):
                 runtime.infer(config, "/invalid", "/invalid")
+            importer.assert_not_called()
+
+    def test_infer_refuses_max_tokens_outside_bounds_before_reading_inputs(self):
+        # The token bound is checked first: no config, model or admission file
+        # is opened, and MLX is never imported, for an out-of-range request.
+        with patch.object(runtime.importlib, "import_module") as importer, \
+                patch.object(runtime, "config_from_file") as load_config:
+            for value in (0, 513, True, 128.0, "128", None):
+                with self.subTest(max_tokens=value), \
+                        self.assertRaisesRegex(Rejected, "outside approved bounds"):
+                    runtime.infer("/invalid", "/invalid", "/invalid", max_tokens=value)
+            load_config.assert_not_called()
             importer.assert_not_called()
 
 

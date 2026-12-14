@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -412,4 +413,64 @@ func TestGetTransportErrorDoesNotLeakTheOriginOrToken(t *testing.T) {
 	if strings.Contains(err.Error(), server.URL) || strings.Contains(err.Error(), "host-token") {
 		t.Fatalf("transport error leaked the origin or token: %v", err)
 	}
+}
+
+// Put's failure paths each surface a caller-safe error: an unreachable
+// coordinator is a generic transport error, a refusal keeps the coordinator's
+// status and code, and a 2xx with a body that is not a JSON object is refused
+// rather than reported as a stored object.
+func TestPutReportsTransportRefusalAndMalformedResponses(t *testing.T) {
+	t.Run("unreachable", func(t *testing.T) {
+		server := httptest.NewServer(http.NotFoundHandler())
+		client, err := NewClient(server.URL, "host-token", true)
+		if err != nil {
+			t.Fatalf("NewClient: %v", err)
+		}
+		client.http = server.Client()
+		server.Close()
+		_, err = client.Put(context.Background(), "k", []byte("sealed"))
+		if err == nil || err.Error() != "drive: cannot reach the coordinator" {
+			t.Fatalf("Put against a closed server = %v", err)
+		}
+		if strings.Contains(err.Error(), server.URL) || strings.Contains(err.Error(), "host-token") {
+			t.Fatalf("transport error leaked the origin or token: %v", err)
+		}
+	})
+
+	t.Run("refused", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			refuse(w, http.StatusConflict, "drive_quota_exceeded", "over quota")
+		}))
+		t.Cleanup(server.Close)
+		client, err := NewClient(server.URL, "host-token", true)
+		if err != nil {
+			t.Fatalf("NewClient: %v", err)
+		}
+		client.http = server.Client()
+		_, err = client.Put(context.Background(), "k", []byte("sealed"))
+		var se *StatusError
+		if !errors.As(err, &se) || se.Status != http.StatusConflict || se.Code != "drive_quota_exceeded" {
+			t.Fatalf("Put refusal = %v, want StatusError 409 drive_quota_exceeded", err)
+		}
+	})
+
+	t.Run("malformed success body", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusCreated)
+			io.WriteString(w, "[]")
+		}))
+		t.Cleanup(server.Close)
+		client, err := NewClient(server.URL, "host-token", true)
+		if err != nil {
+			t.Fatalf("NewClient: %v", err)
+		}
+		client.http = server.Client()
+		obj, err := client.Put(context.Background(), "k", []byte("sealed"))
+		if err == nil || err.Error() != "drive: invalid coordinator response" {
+			t.Fatalf("Put with a non-object body = (%+v, %v)", obj, err)
+		}
+		if obj != (Object{}) {
+			t.Fatalf("Put returned an object alongside an error: %+v", obj)
+		}
+	})
 }

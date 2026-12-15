@@ -143,11 +143,7 @@ func inferenceReview(ctx context.Context, args []string) error {
 	if _, err := inference.ParsePins(data); err != nil { // never write what we would refuse to read
 		return err
 	}
-	tmpFile := *out + ".tmp"
-	if err := os.WriteFile(tmpFile, data, 0o644); err != nil {
-		return err
-	}
-	if err := os.Rename(tmpFile, *out); err != nil {
+	if err := replaceReviewed(*out, data); err != nil {
 		return err
 	}
 	say(map[string]any{"event": "done", "modelId": id, "revision": res.Revision, "files": len(res.Files), "totalBytes": res.TotalBytes, "license": res.License, "out": *out})
@@ -167,4 +163,20 @@ func readReviewed(path string) (*inference.PinsFile, error) {
 		return nil, err
 	}
 	return inference.ParsePins(data)
+}
+
+// replaceReviewed swaps data in for the reviewed-pins file through a sibling
+// ".tmp" file, so a reader never sees a half-written file. The temp file is
+// removed when the write or the rename fails: it sits next to a file that is
+// committed to the repository, and a stale one would show up in git status.
+func replaceReviewed(path string, data []byte) error {
+	tmp := path + ".tmp"
+	err := os.WriteFile(tmp, data, 0o644)
+	if err == nil {
+		err = os.Rename(tmp, path)
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+	}
+	return err
 }

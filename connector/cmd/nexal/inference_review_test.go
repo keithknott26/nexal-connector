@@ -117,3 +117,33 @@ func TestReviewRefusesMalformedRevisionShapes(t *testing.T) {
 		t.Fatal("a refused review must not create the pins file")
 	}
 }
+
+func TestReplaceReviewedSwapsFileAndCleansUpOnFailure(t *testing.T) {
+	dir := t.TempDir()
+	out := filepath.Join(dir, "reviewed-pins.json")
+	if err := os.WriteFile(out, []byte("old\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := replaceReviewed(out, []byte("new\n")); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(out); string(got) != "new\n" {
+		t.Fatalf("content %q", got)
+	}
+	if _, err := os.Stat(out + ".tmp"); !os.IsNotExist(err) {
+		t.Fatalf("temp file left after success: %v", err)
+	}
+
+	// A non-empty directory in the target's place makes the rename fail after
+	// the temp file was written; the temp file must not be left beside it.
+	blocked := filepath.Join(t.TempDir(), "reviewed-pins.json")
+	if err := os.MkdirAll(filepath.Join(blocked, "child"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := replaceReviewed(blocked, []byte("new\n")); err == nil {
+		t.Fatal("rename onto a directory succeeded")
+	}
+	if _, err := os.Stat(blocked + ".tmp"); !os.IsNotExist(err) {
+		t.Fatalf("temp file left after failed rename: %v", err)
+	}
+}

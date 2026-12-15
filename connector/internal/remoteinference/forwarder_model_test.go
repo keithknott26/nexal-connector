@@ -68,3 +68,40 @@ func TestRenameModelPassesAnOversizedBodyWhole(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A body that is not a JSON object, or whose "model" is missing or not a string, passes on byte for byte
+// with its length set; a renamed body gets the length of the rewritten bytes and drops chunked encoding.
+func TestRenameModelLeavesOtherBodiesAndFixesLength(t *testing.T) {
+	for _, body := range []string{
+		`not json`,
+		`["qwen3-4b-q4"]`,
+		`{"messages":[]}`,
+		`{"model":7}`,
+		`{"model":null}`,
+		``,
+	} {
+		r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body))
+		renameModel(r, "qwen3-4b-q4")
+		got, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != body || r.ContentLength != int64(len(body)) {
+			t.Fatalf("%q: became %q (length %d)", body, got, r.ContentLength)
+		}
+	}
+
+	r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"qwen3-4b-q4"}`))
+	r.Header.Set("Transfer-Encoding", "chunked")
+	renameModel(r, "qwen3-4b-q4")
+	got, err := io.ReadAll(r.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != `{"model":"default_model"}` {
+		t.Fatalf("renamed body %q", got)
+	}
+	if r.ContentLength != int64(len(got)) || r.Header.Get("Transfer-Encoding") != "" {
+		t.Fatalf("length %d for %d bytes, transfer-encoding %q", r.ContentLength, len(got), r.Header.Get("Transfer-Encoding"))
+	}
+}

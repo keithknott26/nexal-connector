@@ -5,27 +5,39 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"nexal/connector/internal/client"
+	"nexal/connector/internal/config"
 	"nexal/connector/internal/cybersecurity"
 	"os"
+	"path/filepath"
 	"time"
 )
+
+// maxLabConfigBytes bounds the lab configuration: a coordinator URL, a host ID
+// and a token fit easily.
+const maxLabConfigBytes = 64 << 10
 
 func run() error {
 	if len(os.Args) != 2 {
 		return fmt.Errorf("usage: nexal-validation-lab PRIVATE_CONFIG_JSON")
 	}
-	info, err := os.Lstat(os.Args[1])
+	path, err := filepath.Abs(os.Args[1])
 	if err != nil {
 		return err
 	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
+	// ReadPrivate re-checks the opened file against the inspected one, so a
+	// file swapped for a symlink, FIFO or readable copy between the mode check
+	// and the read is refused rather than read (os.ReadFile followed links and
+	// had no size bound).
+	data, err := config.ReadPrivate(path, maxLabConfigBytes)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
 		return fmt.Errorf("configuration must be a private regular file (0600)")
-	}
-	data, err := os.ReadFile(os.Args[1])
-	if err != nil {
-		return err
 	}
 	var cfg struct {
 		Coordinator string `json:"coordinator"`

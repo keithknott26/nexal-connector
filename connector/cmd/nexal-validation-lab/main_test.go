@@ -66,3 +66,14 @@ func TestRunReportsIncompleteValidationWhenCoordinatorUnreachable(t *testing.T) 
 	// Port 1 on loopback refuses connections immediately, so ValidationTick fails fast.
 	wantErr(t, runWith(t, writeCfg(t, `{"coordinator":"https://127.0.0.1:1","hostId":"host-1","token":"t"}`, 0o600)), "validation did not complete")
 }
+
+// The lab configuration is read through config.ReadPrivate: an oversized file
+// is refused before it is parsed, and a relative path still works.
+func TestRunRejectsOversizedConfigAndAcceptsRelativePath(t *testing.T) {
+	big := `{"coordinator":"https://127.0.0.1:1","hostId":"host-1","token":"` + strings.Repeat("t", maxLabConfigBytes) + `"}`
+	wantErr(t, runWith(t, writeCfg(t, big, 0o600)), "private regular file")
+
+	p := writeCfg(t, `not json`, 0o600)
+	t.Chdir(filepath.Dir(p))
+	wantErr(t, runWith(t, filepath.Base(p)), "invalid configuration")
+}

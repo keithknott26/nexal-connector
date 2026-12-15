@@ -261,17 +261,8 @@ func LocalLinkView() (LinkView, error) {
 			continue
 		}
 		for _, a := range addrs {
-			ipnet, ok := a.(*net.IPNet)
+			prefix, ok := linkPrefix(a)
 			if !ok {
-				continue
-			}
-			addr, ok := netip.AddrFromSlice(ipnet.IP)
-			if !ok {
-				continue
-			}
-			ones, _ := ipnet.Mask.Size()
-			prefix, err := addr.Unmap().Prefix(ones)
-			if err != nil {
 				continue
 			}
 			prefixes = append(prefixes, prefix)
@@ -281,6 +272,41 @@ func LocalLinkView() (LinkView, error) {
 		}
 	}
 	return NewLinkView(prefixes), nil
+}
+
+// linkPrefix turns one interface address into the prefix it is attached to.
+//
+// A non-canonical mask reports a size of 0, and a /0 would make every address of
+// that family look link-attached, so both are refused rather than trusted. An IPv4
+// address in IPv4-mapped form with a 128-bit mask has the 96-bit mapping prefix
+// subtracted, so it stays an IPv4 prefix instead of failing and being dropped.
+func linkPrefix(a net.Addr) (netip.Prefix, bool) {
+	ipnet, ok := a.(*net.IPNet)
+	if !ok {
+		return netip.Prefix{}, false
+	}
+	addr, ok := netip.AddrFromSlice(ipnet.IP)
+	if !ok {
+		return netip.Prefix{}, false
+	}
+	ones, bits := ipnet.Mask.Size()
+	if bits == 0 {
+		return netip.Prefix{}, false
+	}
+	if addr.Is4In6() && bits == 128 {
+		if ones < 96 {
+			return netip.Prefix{}, false
+		}
+		ones -= 96
+	}
+	if ones == 0 {
+		return netip.Prefix{}, false
+	}
+	prefix, err := addr.Unmap().Prefix(ones)
+	if err != nil {
+		return netip.Prefix{}, false
+	}
+	return prefix, true
 }
 
 func (l LinkView) attached(addr netip.Addr) bool {

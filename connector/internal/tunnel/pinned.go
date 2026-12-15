@@ -78,7 +78,8 @@ var pinnedKeys = func() map[string]bool {
 }()
 
 // rejectDuplicateKeys walks the top-level object's keys. It is only called once
-// the strict decode has succeeded, so raw is known to be a single JSON object.
+// the strict decode has succeeded, so raw is a single JSON document: an object,
+// or a bare `null`, which the decode accepts without error and is refused here.
 //
 // encoding/json matches keys to fields case-insensitively, so DisallowUnknownFields
 // lets "SHA256" through as the sha256 field, and {"sha256":"a","SHA256":"b"} would
@@ -87,8 +88,14 @@ var pinnedKeys = func() map[string]bool {
 // duplicate check below cover every way of naming a field twice.
 func rejectDuplicateKeys(raw string) error {
 	dec := json.NewDecoder(strings.NewReader(raw))
-	if _, err := dec.Token(); err != nil { // opening '{'
+	tok, err := dec.Token()
+	if err != nil {
 		return fmt.Errorf("pinned.json: %w", err)
+	}
+	// The strict decode accepts a bare `null` as a no-op, leaving every field
+	// empty, so the opening token must be checked rather than assumed.
+	if tok != json.Delim('{') {
+		return errors.New("pinned.json: the pin document must be a JSON object")
 	}
 	seen := map[string]bool{}
 	for dec.More() {

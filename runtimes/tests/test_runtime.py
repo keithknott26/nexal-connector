@@ -406,6 +406,16 @@ class RingTests(LocalFixture):
             with self.assertRaises(Rejected):
                 validate_hostfile(path, sha, 0)
 
+    def test_hostfile_rank_must_be_a_plain_in_range_integer(self):
+        # smoke() exports the rank as MLX_RANK with str(): True would pass a
+        # bare range check (True == 1) yet export "True", and 1.0 would export
+        # "1.0", so neither may stand in for a rank.
+        path, sha = self.hosts()
+        for rank in (-1, True, False, 1.0, "0", None):
+            with self.subTest(rank=rank), self.assertRaises(Rejected):
+                validate_hostfile(path, sha, rank)
+        self.assertEqual(len(validate_hostfile(path, sha, 0)), 2)
+
     def test_hostfile_peer_count_entry_shape_and_port_edges(self):
         peer = ["192.168.1.11:5100"]
         rejected = {

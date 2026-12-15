@@ -467,3 +467,64 @@ func TestSpecAcceptsBoundaryOverrides(t *testing.T) {
 		t.Fatal("an image without a tag should be rejected")
 	}
 }
+
+// A failure other than 404 must not read as "the endpoint is gone": a caller that trusted that would forget an
+// endpoint that still exists, and still bills, in the owner's account.
+func TestExistsReportsNon404FailuresAsErrors(t *testing.T) {
+	for _, status := range []int{http.StatusInternalServerError, http.StatusUnauthorized, http.StatusTooManyRequests} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(status)
+		}))
+		c := &Client{Base: srv.URL, Key: testKey}
+		ok, err := c.Exists(context.Background(), "ep456")
+		srv.Close()
+		var re *Error
+		if ok || err == nil || !errors.As(err, &re) || re.Status != status {
+			t.Fatalf("status %d: want (false, *Error{%d}), got (%v, %v)", status, status, ok, err)
+		}
+	}
+}
+
+// RunPod answering 2xx without a usable id is a failure: with no template id nothing more is created, and with no
+// endpoint id the template just created is deleted again.
+func TestProvisionRefusesRepliesWithoutAnID(t *testing.T) {
+	for _, tc := range []struct {
+		name, tplReply, epReply string
+		wantErr                 string
+		wantCalls               []string
+	}{
+		{"no template id", `{}`, `{"id":"ep456"}`, "did not return a template id", []string{"POST /templates"}},
+		{"unsafe template id", `{"id":"../x"}`, `{"id":"ep456"}`, "did not return a template id", []string{"POST /templates"}},
+		{"no endpoint id", `{"id":"tpl123"}`, `{"id":""}`, "did not return an endpoint id",
+			[]string{"POST /templates", "POST /endpoints", "DELETE /templates/tpl123"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var mu sync.Mutex
+			var got []string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				got = append(got, r.Method+" "+r.URL.EscapedPath())
+				mu.Unlock()
+				switch {
+				case r.Method == http.MethodPost && r.URL.Path == "/templates":
+					w.Write([]byte(tc.tplReply))
+				case r.Method == http.MethodPost && r.URL.Path == "/endpoints":
+					w.Write([]byte(tc.epReply))
+				default:
+					w.WriteHeader(http.StatusNoContent)
+				}
+			}))
+			t.Cleanup(srv.Close)
+			c := &Client{Base: srv.URL, Key: testKey}
+			res, err := c.Provision(context.Background(), standard())
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) || res != (Result{}) {
+				t.Fatalf("want an error containing %q and no result, got %+v, %v", tc.wantErr, res, err)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if fmt.Sprint(got) != fmt.Sprint(tc.wantCalls) {
+				t.Fatalf("calls = %v, want %v", got, tc.wantCalls)
+			}
+		})
+	}
+}

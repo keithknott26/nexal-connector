@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -172,6 +173,32 @@ func TestCorruptAndUnsupportedFilesAreRefusedNotTreatedAsEmpty(t *testing.T) {
 			}
 			if _, err := Load(path, fixedClock()); err == nil {
 				t.Fatal("Load() = nil error, want a refusal")
+			}
+		})
+	}
+}
+
+// The version cases above also carry a key Save never writes, so the decoder
+// refuses them before the version is ever looked at. These documents are
+// otherwise exactly what Save produces, so only the version check can refuse
+// them -- and it must, rather than guessing at a schema it does not know.
+func TestUnsupportedVersionIsRefusedByTheVersionCheck(t *testing.T) {
+	for name, content := range map[string]string{
+		"future version":  `{"version":2,"state":{}}`,
+		"zero version":    `{"version":0,"state":{}}`,
+		"missing version": `{"state":{}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(privateDir(t), "peers.json")
+			if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+				t.Fatalf("WriteFile: %v", err)
+			}
+			r, err := Load(path, fixedClock())
+			if err == nil || !strings.Contains(err.Error(), "is not supported") {
+				t.Fatalf("Load() = %v, want an unsupported-version refusal", err)
+			}
+			if r != nil {
+				t.Fatal("Load() returned a registry alongside an error")
 			}
 		})
 	}

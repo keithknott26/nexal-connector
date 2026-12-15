@@ -78,3 +78,22 @@ func TestCollectLocalAddressCapIgnoresInterfaceOrder(t *testing.T) {
 		t.Fatalf("addresses must be sorted and distinct, got %v", forward)
 	}
 }
+
+// MACs read from the hardware-port list (networksetup on macOS) join the
+// interface MACs: one already seen on an interface is reported once, and one
+// the interface table does not show (a port that is powered off) is added in
+// sorted position.
+func TestCollectLocalMergesHardwarePortMACs(t *testing.T) {
+	up := net.FlagUp | net.FlagBroadcast
+	raw := []net.Interface{{Name: "en0", Flags: up, HardwareAddr: net.HardwareAddr{0x3c, 0x22, 0xfb, 1, 2, 3}}}
+	v4 := []ifaceV4{{Name: "en0", Flags: up, Prefix: netip.MustParsePrefix("192.168.1.23/24")}}
+	withFakes(t, v4, raw, &fakeUDP{})
+	systemHardwarePorts = func(context.Context) []string {
+		return []string{"3c:22:fb:01:02:09", "3c:22:fb:01:02:03", "3c:22:fb:01:02:01"}
+	}
+	f := CollectLocal(context.Background())
+	want := []string{"3c:22:fb:01:02:01", "3c:22:fb:01:02:03", "3c:22:fb:01:02:09"}
+	if !slices.Equal(f.MACs, want) {
+		t.Fatalf("MACs = %v, want %v", f.MACs, want)
+	}
+}

@@ -525,6 +525,25 @@ func TestPolicyAndInputRejectionsBeforeLaunch(t *testing.T) {
 		{"identity-mismatch", func(f *fixture) { f.job.AttemptID = "wrong" }, ErrAdmission},
 		{"model-mismatch", func(f *fixture) { f.job.ModelManifestSHA256 = strings.Repeat("b", 64) }, ErrAdmission},
 		{"no-reservation", func(f *fixture) { f.grant.ReservedBytes = 0; putJSON(t, f.job.AdmissionPath, f.grant) }, ErrAdmission},
+		{"wrong-admission-schema", func(f *fixture) { f.grant.SchemaVersion = 2; putJSON(t, f.job.AdmissionPath, f.grant) }, ErrAdmission},
+		// The job still names the pinned model; only the grant was issued for
+		// another one, so the grant itself must be what refuses the launch.
+		{"admission-for-another-model", func(f *fixture) {
+			f.grant.ModelManifestSHA256 = strings.Repeat("b", 64)
+			putJSON(t, f.job.AdmissionPath, f.grant)
+		}, ErrAdmission},
+		{"no-headroom-admission", func(f *fixture) {
+			f.grant.AvailableBytes = f.grant.OwnerReserveBytes
+			putJSON(t, f.job.AdmissionPath, f.grant)
+		}, ErrAdmission},
+		{"oversized-reservation", func(f *fixture) {
+			f.grant.ReservedBytes = 1 << 63
+			putJSON(t, f.job.AdmissionPath, f.grant)
+		}, ErrAdmission},
+		{"unknown-admission-field", func(f *fixture) {
+			data := putJSON(t, f.job.AdmissionPath, f.grant)
+			put(t, f.job.AdmissionPath, append(data[:len(data)-1], []byte(`,"extra":1}`)...), 0600)
+		}, ErrAdmission},
 		{"private-admission", func(f *fixture) { _ = os.Chmod(f.job.AdmissionPath, 0644) }, ErrAdmission},
 		{"null-admission", func(f *fixture) { put(t, f.job.AdmissionPath, []byte("null"), 0600) }, ErrAdmission},
 		{"blank-prompt", func(f *fixture) { put(t, f.job.PromptPath, []byte(" \n"), 0600) }, ErrInput},

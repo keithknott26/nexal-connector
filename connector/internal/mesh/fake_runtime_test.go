@@ -68,3 +68,28 @@ exit 1`)
 		t.Errorf("ReadExitNodeStatus on a failing runtime = %q, want unknown", got)
 	}
 }
+
+func TestReadRuntimeDetailRunsStatusJSON(t *testing.T) {
+	installFakeRuntime(t, `if [ "$1 $2" != "status --json" ]; then echo bad args; exit 2; fi
+printf '{"daemonVersion":"0.9.1","management":{"connected":true},"netbirdIp":"100.64.0.5/16","networks":["b","a"]}'`)
+
+	d, err := ReadRuntimeDetail(context.Background())
+	if err != nil {
+		t.Fatalf("ReadRuntimeDetail = %v", err)
+	}
+	if d.DaemonVersion != "0.9.1" || !d.ManagementConnected || d.SelfAddress != "100.64.0.5" {
+		t.Errorf("detail = %+v", d)
+	}
+	if strings.Join(d.Networks, ",") != "a,b" || d.Peers == nil {
+		t.Errorf("networks = %v peers = %v; want sorted networks and a non-nil peer list", d.Networks, d.Peers)
+	}
+}
+
+func TestReadRuntimeDetailRefusesUnreadableStatus(t *testing.T) {
+	installFakeRuntime(t, `echo "not json"`)
+
+	d, err := ReadRuntimeDetail(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "not readable JSON") {
+		t.Fatalf("ReadRuntimeDetail = %+v, %v; want an unreadable-JSON error", d, err)
+	}
+}

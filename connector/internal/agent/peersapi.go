@@ -211,25 +211,46 @@ func localReachableSet() []netip.Prefix {
 			continue
 		}
 		for _, a := range addrs {
-			ipnet, ok := a.(*net.IPNet)
-			if !ok {
-				continue
+			if p, ok := interfacePrefix(a); ok {
+				out = append(out, p)
 			}
-			ip, ok := netip.AddrFromSlice(ipnet.IP)
-			if !ok {
-				continue
-			}
-			ip = ip.Unmap()
-			ones, _ := ipnet.Mask.Size()
-			if ones == 0 {
-				continue
-			}
-			p, err := ip.Prefix(ones)
-			if err != nil {
-				continue
-			}
-			out = append(out, p.Masked())
 		}
 	}
 	return out
+}
+
+// interfacePrefix turns one interface address into the masked network it sits on.
+//
+// Anything that is not an *net.IPNet, carries a non-canonical mask, or has a /0 mask
+// is refused: a /0 would claim the whole address space as "my network". An IPv4
+// address written as an IPv4-mapped IPv6 address with a 128-bit mask is reduced to
+// its IPv4 prefix, so it is compared against IPv4 peers instead of being dropped.
+func interfacePrefix(a net.Addr) (netip.Prefix, bool) {
+	ipnet, ok := a.(*net.IPNet)
+	if !ok {
+		return netip.Prefix{}, false
+	}
+	ip, ok := netip.AddrFromSlice(ipnet.IP)
+	if !ok {
+		return netip.Prefix{}, false
+	}
+	ones, bits := ipnet.Mask.Size()
+	if bits == 0 {
+		return netip.Prefix{}, false
+	}
+	if ip.Is4In6() && bits == 128 {
+		if ones < 96 {
+			return netip.Prefix{}, false
+		}
+		ones -= 96
+	}
+	ip = ip.Unmap()
+	if ones == 0 {
+		return netip.Prefix{}, false
+	}
+	p, err := ip.Prefix(ones)
+	if err != nil {
+		return netip.Prefix{}, false
+	}
+	return p.Masked(), true
 }

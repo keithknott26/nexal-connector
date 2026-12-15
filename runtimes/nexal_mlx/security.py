@@ -192,7 +192,10 @@ def verify_model(directory: str, expected_manifest_sha256: str) -> dict:
         if path.is_symlink() or not path.is_file():
             raise Rejected("model files must be regular files, not links")
         # Stream weights instead of loading a multi-GB weight file into Python.
-        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        # O_NONBLOCK as in read_regular: a FIFO swapped in after the is_file()
+        # check would otherwise block this open until a writer appeared, rather
+        # than reach the S_ISREG check below. It changes nothing for files.
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | os.O_NONBLOCK)
         with os.fdopen(fd, "rb") as stream:
             info = os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o022:

@@ -9,6 +9,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest.mock import patch
@@ -277,6 +278,36 @@ class SecurityTests(LocalFixture):
         (self.model / "config.json").chmod(0o666)
         with self.assertRaises(Rejected):
             self.verify()
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "needs FIFOs")
+    def test_fifo_swapped_in_after_is_file_is_refused_without_blocking(self):
+        # The is_file() check and the open are separate steps, so a FIFO can
+        # take a pinned file's place between them. Patching is_file stands in
+        # for that race; the open must return and the descriptor check refuse
+        # it, not wait forever for a writer.
+        weights = self.model / "model.safetensors"
+        weights.unlink()
+        os.mkfifo(weights, 0o600)
+        outcome = []
+
+        def run():
+            try:
+                self.verify()
+                outcome.append(None)
+            except Exception as error:  # reported below
+                outcome.append(error)
+
+        with patch.object(Path, "is_file", lambda path: True):
+            worker = threading.Thread(target=run, daemon=True)
+            worker.start()
+            worker.join(10)
+        if worker.is_alive():
+            # Release the blocked open so the daemon thread can finish.
+            os.close(os.open(weights, os.O_WRONLY | os.O_NONBLOCK))
+            self.fail("verify_model blocked opening a FIFO")
+        self.assertEqual(len(outcome), 1)
+        self.assertIsInstance(outcome[0], Rejected)
+        self.assertIn("unsafe model file permissions", str(outcome[0]))
 
 
 class AdmissionTests(LocalFixture):

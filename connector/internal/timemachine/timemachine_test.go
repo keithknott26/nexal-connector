@@ -124,6 +124,19 @@ func TestDeployedCoordinatorShapeAcceptsDefaultShareAndRejectsTraversal(t *testi
 	}
 }
 
+func TestDisabledCoordinatorConfigIsZeroWithoutValidation(t *testing.T) {
+	// A disabled coordinator payload is the normal "not entitled" answer and carries
+	// none of the required fields; it must yield an empty, disabled local config
+	// rather than an "invalid configuration" error.
+	local, err := CoordinatorConfig{Enabled: false, NetworkID: "../../private", Port: 22}.Local()
+	if err != nil {
+		t.Fatalf("disabled coordinator config rejected: %v", err)
+	}
+	if local.Enabled || local.Advertise || local.MountPath != "" || len(local.MeshCIDRs) != 0 {
+		t.Fatalf("disabled coordinator config produced a non-zero local config: %+v", local)
+	}
+}
+
 func TestUsageValidate(t *testing.T) {
 	now := time.Now().UTC()
 	ok := Usage{SampleID: "sample-0001", ObservedAt: now.Format(time.RFC3339Nano)}

@@ -57,12 +57,15 @@ type CoordinatorConfig struct {
 	RefreshAfterSeconds uint64 `json:"refreshAfterSeconds"`
 }
 
+// networkIDPattern bounds the network id that becomes a MountPath component, so
+// it can never contain a separator or "..". Compiled once rather than per call.
+var networkIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,80}$`)
+
 func (w CoordinatorConfig) Local() (Config, error) {
 	if !w.Enabled {
 		return Config{}, nil
 	}
-	validID := regexp.MustCompile(`^[A-Za-z0-9_-]{1,80}$`)
-	if w.Protocol != "smb" || w.Port != 445 || w.Bonjour.ServiceType != "_adisk._tcp" || w.Storage.Driver != "juicefs" || w.Storage.Backend != "r2" || w.Storage.CredentialsIncluded || w.RefreshAfterSeconds < 15 || w.RefreshAfterSeconds > 3600 || !validID.MatchString(w.NetworkID) || !strings.HasPrefix(w.Storage.ObjectPrefix, "tenants/") || strings.Contains(w.Storage.ObjectPrefix, "..") || !strings.HasSuffix(w.Storage.CredentialEndpoint, "/time-machine/credentials") {
+	if w.Protocol != "smb" || w.Port != 445 || w.Bonjour.ServiceType != "_adisk._tcp" || w.Storage.Driver != "juicefs" || w.Storage.Backend != "r2" || w.Storage.CredentialsIncluded || w.RefreshAfterSeconds < 15 || w.RefreshAfterSeconds > 3600 || !networkIDPattern.MatchString(w.NetworkID) || !strings.HasPrefix(w.Storage.ObjectPrefix, "tenants/") || strings.Contains(w.Storage.ObjectPrefix, "..") || !strings.HasSuffix(w.Storage.CredentialEndpoint, "/time-machine/credentials") {
 		return Config{}, errors.New("invalid Time Machine coordinator configuration")
 	}
 	// Ordinary backup configuration never selects this connector as a recovery

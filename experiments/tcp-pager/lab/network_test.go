@@ -156,3 +156,30 @@ func TestEndpointConnectionMalformedAndNonLocal(t *testing.T) {
 		}
 	}
 }
+
+func TestCollectNetworksOrdersAddressesNumerically(t *testing.T) {
+	ifaces := []net.Interface{{Name: "en0", Flags: net.FlagUp}}
+	read := func(net.Interface) ([]net.Addr, error) {
+		var out []net.Addr
+		for _, c := range []string{"fd00::2/64", "10.0.0.10/24", "10.0.0.9/24", "10.0.0.100/24"} {
+			ip, network, err := net.ParseCIDR(c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			network.IP = ip
+			out = append(out, network)
+		}
+		return out, nil
+	}
+	rows, err := collectNetworks(ifaces, read, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, r := range rows {
+		got = append(got, r.IP)
+	}
+	if want := "10.0.0.9 10.0.0.10 10.0.0.100 fd00::2"; strings.Join(got, " ") != want {
+		t.Fatalf("order = %v, want %s", got, want)
+	}
+}

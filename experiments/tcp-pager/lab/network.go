@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"os/exec"
 	"runtime"
 	"sort"
@@ -152,7 +153,9 @@ func collectNetworks(interfaces []net.Interface, addrs func(net.Interface) ([]ne
 		if result[i].Interface != result[j].Interface {
 			return result[i].Interface < result[j].Interface
 		}
-		return result[i].IP < result[j].IP
+		// Numeric, not lexical: as strings 10.0.0.10 would sort before 10.0.0.9
+		// in the numbered menu. Every IP here came from ip.String(), so it parses.
+		return netip.MustParseAddr(result[i].IP).Less(netip.MustParseAddr(result[j].IP))
 	})
 	return result, nil
 }

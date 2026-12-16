@@ -70,3 +70,58 @@ func TestLocalPeerNameIsAValidLabel(t *testing.T) {
 		t.Fatalf("LocalPeerName() = %q, not a sanitized label", name)
 	}
 }
+
+// The 63-byte DNS label limit is inclusive, and truncation must never leave
+// the cut ending in the hyphen that joined two words of the hostname.
+func TestPeerNameTruncatesAtExactLabelLimit(t *testing.T) {
+	serial := "C02XK1ABCD12" // 12 bytes, plus the joining hyphen = 13
+	exact := strings.Repeat("h", maxPeerNameLength-13)
+	if got, want := PeerName(serial, exact), serial+"-"+exact; got != want || len(got) != maxPeerNameLength {
+		t.Fatalf("63-byte name altered: got %q (%d), want %q", got, len(got), want)
+	}
+	over := strings.Repeat("h", maxPeerNameLength-12)
+	if got, want := PeerName(serial, over), serial+"-"+over[:maxPeerNameLength-13]; got != want {
+		t.Fatalf("64-byte name: got %q, want %q", got, want)
+	}
+	// Byte 63 is the hyphen between "aaa…" and "tail": it is cut and the
+	// trailing hyphen trimmed, leaving a 62-byte label.
+	head := strings.Repeat("a", maxPeerNameLength-14)
+	got := PeerName(serial, head+" tail")
+	if want := serial + "-" + head; got != want {
+		t.Fatalf("cut on separator: got %q, want %q", got, want)
+	}
+}
+
+// Only the serial is uppercased; the hostname keeps its case, and non-ASCII
+// letters and surrounding punctuation collapse into single interior hyphens.
+func TestPeerNameSanitizesEachPartIndependently(t *testing.T) {
+	cases := map[[2]string]string{
+		{"c02xk1abcd12", "keiths-mac"}: "C02XK1ABCD12-keiths-mac",
+		{"", "  ..Café Mini!! "}:       "Caf-Mini",
+		{"-c02-", "__Studio__"}:        "C02-Studio",
+		{"ünï", "mac"}:                 "N-mac",
+		{"C02XK1ABCD12", "Mac mini"}:   "C02XK1ABCD12-Mac-mini",
+	}
+	for in, want := range cases {
+		if got := PeerName(in[0], in[1]); got != want {
+			t.Errorf("PeerName(%q, %q) = %q, want %q", in[0], in[1], got, want)
+		}
+	}
+}
+
+// An empty or quote-only serial value must yield "" so the name falls back to
+// the hostname alone rather than a leading hyphen.
+func TestPlatformSerialEmptyValue(t *testing.T) {
+	for _, out := range []string{
+		"    \"IOPlatformSerialNumber\" = \"\"\n",
+		"    \"IOPlatformSerialNumber\" =   \n",
+	} {
+		serial := platformSerial([]byte(out))
+		if serial != "" {
+			t.Fatalf("platformSerial(%q) = %q, want empty", out, serial)
+		}
+		if got := PeerName(serial, "Studio"); got != "Studio" {
+			t.Fatalf("PeerName with empty serial = %q, want Studio", got)
+		}
+	}
+}

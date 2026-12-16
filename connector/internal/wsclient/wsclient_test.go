@@ -554,3 +554,60 @@ func TestFailedWriteStopsLaterFramesFromSplicingIntoIt(t *testing.T) {
 		t.Fatalf("%d bytes followed the unfinished frame", len(raw.wrote)-partial)
 	}
 }
+
+// An unsolicited pong (§5.5.3) must be discarded without ending the read, even
+// when it arrives between the fragments of a data message.
+func TestUnsolicitedPongIsDiscardedMidFragment(t *testing.T) {
+	srv := httptest.NewServer(upgradeHandler(t, serverOpts{}, func(p *peer) {
+		p.frame(true, opPong, []byte("hb"))
+		p.frame(false, opText, []byte("hel"))
+		p.frame(true, opPong, nil)
+		p.frame(true, opContinuation, []byte("lo"))
+		_, _, _ = p.read() // the client's close frame
+	}))
+	defer srv.Close()
+	c, err := dialPlain(t, srv, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	_ = c.SetReadDeadline(time.Now().Add(3 * time.Second))
+	mt, msg, err := c.ReadMessage()
+	if err != nil || mt != TextMessage || string(msg) != "hello" {
+		t.Fatalf("got (%v, %q, %v), want (text, \"hello\", nil)", mt, msg, err)
+	}
+}
+
+// A connection cut inside a frame header or payload is a transport failure,
+// not a protocol violation: the read error must be io.ErrUnexpectedEOF and must
+// not be reported as ErrProtocol or ErrMessageTooBig.
+func TestTruncatedFrameReturnsUnexpectedEOF(t *testing.T) {
+	cases := map[string][]byte{
+		"16-bit length cut": {0x81, 126, 0x01},
+		"64-bit length cut": {0x81, 127, 0, 0, 0, 0},
+		"payload cut":       {0x81, 5, 'h', 'e'},
+	}
+	for name, raw := range cases {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(upgradeHandler(t, serverOpts{}, func(p *peer) {
+				_, _ = p.rw.Write(raw)
+				_ = p.rw.Flush()
+				// Returning closes the hijacked socket mid-frame.
+			}))
+			defer srv.Close()
+			c, err := dialPlain(t, srv, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer c.Close()
+			_ = c.SetReadDeadline(time.Now().Add(3 * time.Second))
+			_, _, err = c.ReadMessage()
+			if !errors.Is(err, io.ErrUnexpectedEOF) {
+				t.Fatalf("got %v, want io.ErrUnexpectedEOF", err)
+			}
+			if errors.Is(err, ErrProtocol) || errors.Is(err, ErrMessageTooBig) {
+				t.Fatalf("truncation misreported as a protocol error: %v", err)
+			}
+		})
+	}
+}

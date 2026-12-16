@@ -490,7 +490,7 @@ func (c *Conn) readFrame() (fin bool, op byte, payload []byte, err error) {
 	return fin, op, payload, nil
 }
 
-// validReceivedCloseCode applies §7.4: 1000–1003, 1007–1011 and the
+// validReceivedCloseCode applies §7.4: 1000–1003, 1007–1014 and the
 // registered/application ranges 3000–4999 may appear on the wire; 1004–1006,
 // 1015 and anything below 1000 may not.
 func validReceivedCloseCode(code int) bool {

@@ -89,3 +89,54 @@ func TestValidHostnameAcceptsOrdinaryNames(t *testing.T) {
 		}
 	}
 }
+
+// TestValidateRefusesUnsafeListenLinkAndSourceShapes pins the remaining
+// refusals: a non-loopback local API listen address, a binary reached through
+// a symlink (Lstat must see the link itself, not its regular target), and
+// source URLs that only look like the official release path.
+func TestValidateRefusesUnsafeListenLinkAndSourceShapes(t *testing.T) {
+	for _, listen := range []string{"0.0.0.0:8788", "localhost:8788", "127.0.0.1"} {
+		if err := Validate(fixture(t), listen); err == nil {
+			t.Errorf("listen %q accepted", listen)
+		}
+	}
+
+	p := fixture(t)
+	link := filepath.Join(t.TempDir(), "cloudflared")
+	if err := os.Symlink(p.Binary, link); err != nil {
+		t.Fatal(err)
+	}
+	p.Binary = link
+	if err := Validate(p, "127.0.0.1:8788"); err == nil || !strings.Contains(err.Error(), "pinned binary must be regular") {
+		t.Fatalf("symlinked binary: got %v", err)
+	}
+
+	for name, src := range map[string]string{
+		"other host": "https://example.com/cloudflare/cloudflared/releases/download/2026.1.0/cloudflared-darwin-arm64.tgz",
+		"userinfo":   "https://user@github.com/cloudflare/cloudflared/releases/download/2026.1.0/cloudflared-darwin-arm64.tgz",
+		"fragment":   "https://github.com/cloudflare/cloudflared/releases/download/2026.1.0/cloudflared-darwin-arm64.tgz#x",
+		"dot-dot":    "https://github.com/cloudflare/cloudflared/releases/download/2026.1.0/../evil.tgz",
+		"escaped":    "https://github.com/cloudflare/cloudflared/releases/download/2026.1.0/a%2Fb.tgz",
+	} {
+		p := fixture(t)
+		p.SourceURL = src
+		if err := Validate(p, "127.0.0.1:8788"); err == nil || !strings.Contains(err.Error(), "source URL") {
+			t.Errorf("%s: got %v", name, err)
+		}
+	}
+}
+
+// TestValidateAcceptsUppercaseDigestAndTrailingNewlineToken pins the two
+// tolerances Validate deliberately allows: the digest compares
+// case-insensitively, and a token file's surrounding whitespace (the usual
+// trailing newline from echo or an editor) is trimmed before the checks.
+func TestValidateAcceptsUppercaseDigestAndTrailingNewlineToken(t *testing.T) {
+	p := fixture(t)
+	p.SHA256 = strings.ToUpper(p.SHA256)
+	if err := os.WriteFile(p.TokenFile, []byte(strings.Repeat("t", 40)+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Validate(p, "127.0.0.1:8788"); err != nil {
+		t.Fatalf("uppercase digest with newline-terminated token rejected: %v", err)
+	}
+}

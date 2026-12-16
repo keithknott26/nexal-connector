@@ -129,3 +129,36 @@ func TestThermalRejectsImplausibleLimits(t *testing.T) {
 		t.Fatal("oversized thermal output accepted")
 	}
 }
+
+// TestPowerFromBattChargeIsDecorationNotDecision pins the rule that an
+// implausible charge level never costs the power source: the source line decides,
+// and a percentage outside 0..100 is dropped to -1 with the battery still present.
+// It also pins both ends of the plausible range and the inclusive size cap.
+func TestPowerFromBattChargeIsDecorationNotDecision(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		in      string
+		state   PowerState
+		percent int
+	}{
+		{"empty battery is a real reading", "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1) 0%; discharging; 0:05 remaining present: true\n", PowerBattery, 0},
+		{"full battery is a real reading", "Now drawing from 'AC Power'\n -InternalBattery-0 (id=1) 100%; charged;\n", PowerAC, 100},
+		{"over-full charge is dropped, source kept", "Now drawing from 'AC Power'\n -InternalBattery-0 (id=1) 101%; charged;\n", PowerAC, -1},
+		{"absurd charge is dropped, battery source kept", "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1) 999%; discharging;\n", PowerBattery, -1},
+	} {
+		state, percent, present, _, err := PowerFromBatt([]byte(c.in))
+		if err != nil || state != c.state || percent != c.percent || !present {
+			t.Errorf("%s: got %v %d present=%v err=%v", c.name, state, percent, present, err)
+		}
+	}
+
+	// Exactly maxOutput bytes is accepted; the cap refuses only what exceeds it.
+	atCap := []byte(battDesktop)
+	atCap = append(atCap, make([]byte, maxOutput-len(atCap))...)
+	for i := len(battDesktop); i < len(atCap); i++ {
+		atCap[i] = '\n'
+	}
+	if state, _, _, _, err := PowerFromBatt(atCap); err != nil || state != PowerAC {
+		t.Fatalf("output of exactly maxOutput bytes refused: %v %v", state, err)
+	}
+}

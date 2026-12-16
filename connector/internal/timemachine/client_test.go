@@ -173,3 +173,42 @@ func TestZeroDropsSecrets(t *testing.T) {
 	(*SMBCredential)(nil).Zero()
 	(*Credentials)(nil).Zero()
 }
+
+func TestClientConfigDisabledSkipsDestinationChecksButNotRole(t *testing.T) {
+	// A disabled client carries no usable destination yet; it must validate
+	// without one, and without inspecting the endpoint or credential flags.
+	off := ClientConfig{Role: RoleClient, CredentialsIncluded: true, CredentialEndpoint: "/elsewhere"}
+	if err := off.Validate(); err != nil {
+		t.Fatalf("disabled client config rejected: %v", err)
+	}
+	// The role check still applies, so a server document is never mistaken
+	// for a dormant client one.
+	off.Role = "server"
+	if off.Validate() == nil {
+		t.Fatal("disabled config with a non-client role accepted")
+	}
+	d := dest()
+	for _, endpoint := range []string{"", "/api/v2/devices/h/time-machine", "/api/v2/devices/h/time-machine/credentials/extra"} {
+		c := ClientConfig{Enabled: true, Role: RoleClient, Destination: &d, CredentialEndpoint: endpoint}
+		if c.Validate() == nil {
+			t.Fatalf("credential endpoint %q accepted", endpoint)
+		}
+	}
+}
+
+func TestSMBCredentialRefusesInvalidDestinationEvenWhenItMatches(t *testing.T) {
+	// An invalid destination must be rejected on its own merits, not waved
+	// through because the caller's expected value happens to be equally bad.
+	bad := dest()
+	bad.Port = 139
+	c := SMBCredential{Destination: bad, Password: "abcdefghijklmnopqrstuvwx-_12"}
+	if c.Validate(bad) == nil {
+		t.Fatal("credential with a non-445 destination accepted")
+	}
+	public := dest()
+	public.Host = "8.8.8.8"
+	c.Destination = public
+	if c.Validate(public) == nil {
+		t.Fatal("credential pointing outside the mesh accepted")
+	}
+}

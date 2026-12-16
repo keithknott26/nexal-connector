@@ -140,6 +140,24 @@ class SecurityTests(LocalFixture):
         with self.assertRaises(Rejected):
             self.verify()
 
+    def test_weight_index_must_map_only_to_pinned_weights(self):
+        # The index decides which files MLX opens for tensors, so every target
+        # must be a weight file pinned in this same manifest. A pinned file that
+        # is not a weight, a weight-shaped name that is not pinned, and an index
+        # that maps nothing at all are each refused.
+        index = "model.safetensors.index.json"
+        self.files[index] = json.dumps({"weight_map": {"lm_head.weight": "model.safetensors"}}).encode()
+        self.pin_model()
+        self.assertEqual(self.verify()["model_id"], "unit-test-only")
+        for body in ({"weight_map": {"lm_head.weight": "config.json"}},
+                     {"weight_map": {"lm_head.weight": "model-00002-of-00002.safetensors"}},
+                     {"weight_map": {}}, {"weight_map": []}, {"weight_map": None}, {}):
+            with self.subTest(index=body):
+                self.files[index] = json.dumps(body).encode()
+                self.pin_model()
+                with self.assertRaisesRegex(Rejected, "weight index references an unpinned file"):
+                    self.verify()
+
     def test_wrongly_typed_fields_are_rejected_not_crashed_on(self):
         # A list or object where a string belongs used to raise TypeError out of a
         # set/dict membership test or a regex, which the CLI reports as an

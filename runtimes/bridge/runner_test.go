@@ -563,6 +563,14 @@ func TestPolicyAndInputRejectionsBeforeLaunch(t *testing.T) {
 		{"negative-timeout", func(f *fixture) { f.job.Timeout = -1 }, ErrInput},
 		{"bad-output-limit", func(f *fixture) { f.job.StdoutBytes = DefaultStdoutBytes + 1 }, ErrInput},
 		{"negative-output-limit", func(f *fixture) { f.job.StderrBytes = -1 }, ErrInput},
+		// A malformed job identity is refused as bad input before the policy or the
+		// grant is read, unlike identity-mismatch above, which is well formed and
+		// only disagrees with the grant.
+		{"path-like-attempt-id", func(f *fixture) { f.job.AttemptID = "../escape" }, ErrInput},
+		{"empty-attempt-id", func(f *fixture) { f.job.AttemptID = "" }, ErrInput},
+		{"overlong-attempt-id", func(f *fixture) { f.job.AttemptID = strings.Repeat("a", 101) }, ErrInput},
+		{"uppercase-model-digest", func(f *fixture) { f.job.ModelManifestSHA256 = strings.ToUpper(f.job.ModelManifestSHA256) }, ErrInput},
+		{"short-model-digest", func(f *fixture) { f.job.ModelManifestSHA256 = f.job.ModelManifestSHA256[:62] }, ErrInput},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

@@ -425,3 +425,38 @@ func TestInspectMissingConfigIsBlockedOfflineAndDoesNotLeakPath(t *testing.T) {
 		t.Fatalf("report leaked the config path: %s", out)
 	}
 }
+
+// The telemetry trust bounds and the headroom comparisons are inclusive: the
+// exact minimum and maximum physical memory are believable readings, available
+// memory may equal total, and a workload plus reserve that exactly fills total
+// or available memory fits. An off-by-one in any of these would turn a real
+// Mac's reading into a spurious warning or block.
+func TestDoctorTelemetryBoundsAndHeadroomAreInclusive(t *testing.T) {
+	c := validConfig()
+	required := c.MemoryLimitBytes + c.ReserveMemoryBytes
+	for _, tc := range []struct {
+		name      string
+		telemetry agent.Telemetry
+		memory    string
+	}{
+		{"minimum total memory is trusted", agent.Telemetry{Known: true, TotalMemoryBytes: 256 << 20, AvailableMemoryBytes: 256 << 20, IdleSeconds: 300}, "blocked"},
+		{"maximum total memory is trusted", agent.Telemetry{Known: true, TotalMemoryBytes: 1 << 40, AvailableMemoryBytes: 1 << 40, IdleSeconds: 300}, "pass"},
+		{"workload exactly fills total and available", agent.Telemetry{Known: true, TotalMemoryBytes: required, AvailableMemoryBytes: required, IdleSeconds: 300}, "pass"},
+		{"workload exactly fills available", agent.Telemetry{Known: true, TotalMemoryBytes: 24 << 30, AvailableMemoryBytes: required, IdleSeconds: 300}, "pass"},
+		{"available one byte short of workload", agent.Telemetry{Known: true, TotalMemoryBytes: 24 << 30, AvailableMemoryBytes: required - 1, IdleSeconds: 300}, "warning"},
+		{"total one byte short of workload", agent.Telemetry{Known: true, TotalMemoryBytes: required - 1, AvailableMemoryBytes: required - 1, IdleSeconds: 300}, "blocked"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			report := inspect(context.Background(), "ignored", true, false, deps(c, tc.telemetry))
+			if got := status(t, report, "telemetry"); got != "pass" {
+				t.Fatalf("telemetry = %q, want pass", got)
+			}
+			if got := status(t, report, "memory_headroom"); got != tc.memory {
+				t.Fatalf("memory_headroom = %q, want %q", got, tc.memory)
+			}
+			if got := status(t, report, "owner_idle"); got != "pass" {
+				t.Fatalf("owner_idle = %q, want pass at the exact idle threshold", got)
+			}
+		})
+	}
+}

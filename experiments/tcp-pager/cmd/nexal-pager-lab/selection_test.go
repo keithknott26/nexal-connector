@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 
@@ -61,5 +63,20 @@ func TestSelectionCancellationAndBounds(t *testing.T) {
 	var output bytes.Buffer
 	if _, err := chooseEndpoint(nil, strings.NewReader("1\n"), &output); err == nil {
 		t.Fatal("accepted empty interface list")
+	}
+}
+
+// An over-long line stops the scanner with an error, not end of input; the
+// message must say the input failed so the cause is not mistaken for EOF.
+func TestSelectionReportsInputFailure(t *testing.T) {
+	options := []lab.NetworkAddress{{IP: "192.168.1.20", Interface: "en0", ConnectionType: "Ethernet (wired)"}}
+	var output bytes.Buffer
+	_, err := chooseEndpoint(options, strings.NewReader(strings.Repeat("1", 5000)+"\n"), &output)
+	if err == nil || !errors.Is(err, bufio.ErrTooLong) || !strings.Contains(err.Error(), "no donor started") {
+		t.Fatalf("over-long line: err %v", err)
+	}
+	_, err = chooseEndpoint(options, strings.NewReader(""), &output)
+	if err == nil || !strings.Contains(err.Error(), "ended without a choice") {
+		t.Fatalf("empty input: err %v", err)
 	}
 }

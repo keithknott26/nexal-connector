@@ -107,6 +107,11 @@ func chooseEndpoint(ips []lab.NetworkAddress, input io.Reader, output io.Writer)
 	for {
 		fmt.Fprintf(output, "Choose a connection (1-%d), or q to cancel: ", len(ips))
 		if !scanner.Scan() {
+			// A read failure or an over-long line stops the scanner too; name it
+			// rather than reporting it as if the input had simply ended.
+			if err := scanner.Err(); err != nil {
+				return "", fmt.Errorf("interface selection input failed: %w; no donor started", err)
+			}
 			return "", errors.New("interface selection ended without a choice; no donor started")
 		}
 		answer := strings.TrimSpace(scanner.Text())

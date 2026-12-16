@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -175,9 +176,24 @@ func EndpointConnection(endpoint string) string {
 	if err != nil {
 		return "Unknown connection type"
 	}
+	// A zoned IPv6 link-local endpoint (fe80::1%en0) is what two directly
+	// cabled Macs use. ParseIP rejects the zone, and NetworkAddresses collects
+	// only private addresses, so without this every such endpoint was reported
+	// as having no interface metadata. The zone itself names the local
+	// interface, so label that interface.
+	zone := ""
+	if i := strings.LastIndex(host, "%"); i >= 0 {
+		zone, host = host[i+1:], host[:i]
+	}
 	ip := net.ParseIP(host)
 	if ip != nil && ip.IsLoopback() {
 		return "Loopback (same-machine test; not Ethernet or Wi-Fi)"
+	}
+	if ip != nil && zone != "" && ip.IsLinkLocalUnicast() {
+		if name := zoneInterfaceName(zone); name != "" {
+			return zonedLabel(ip, name, hardwarePorts())
+		}
+		return "Unknown connection type (interface metadata unavailable)"
 	}
 	addresses, err := NetworkAddresses()
 	if err == nil {
@@ -192,4 +208,29 @@ func EndpointConnection(endpoint string) string {
 		}
 	}
 	return "Unknown connection type (interface metadata unavailable)"
+}
+
+// zoneInterfaceName resolves a zone, given by interface name or index, to the
+// name of an interface on this computer, or "" when it names none.
+func zoneInterfaceName(zone string) string {
+	if iface, err := net.InterfaceByName(zone); err == nil {
+		return iface.Name
+	}
+	index, err := strconv.Atoi(zone)
+	if err != nil || index < 1 {
+		return ""
+	}
+	iface, err := net.InterfaceByIndex(index)
+	if err != nil {
+		return ""
+	}
+	return iface.Name
+}
+
+// zonedLabel labels a link-local endpoint by the local interface its zone
+// names, the same way NetworkAddresses labels a collected address.
+func zonedLabel(ip net.IP, iface string, ports map[string]string) string {
+	port := ports[iface]
+	return NetworkAddress{IP: ip.String() + "%" + cleanLabel(iface), Interface: cleanLabel(iface),
+		ConnectionType: connectionType(iface, port), HardwarePort: port}.Label()
 }

@@ -540,6 +540,12 @@ func TestPolicyAndInputRejectionsBeforeLaunch(t *testing.T) {
 			f.grant.ReservedBytes = 1 << 63
 			putJSON(t, f.job.AdmissionPath, f.grant)
 		}, ErrAdmission},
+		// Above the owner reserve, so the headroom check passes: only the int64
+		// bound on available memory refuses it.
+		{"oversized-available", func(f *fixture) {
+			f.grant.AvailableBytes = 1 << 63
+			putJSON(t, f.job.AdmissionPath, f.grant)
+		}, ErrAdmission},
 		{"unknown-admission-field", func(f *fixture) {
 			data := putJSON(t, f.job.AdmissionPath, f.grant)
 			put(t, f.job.AdmissionPath, append(data[:len(data)-1], []byte(`,"extra":1}`)...), 0600)

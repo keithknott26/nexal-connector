@@ -174,3 +174,30 @@ func TestValidationTickReportsLocalExecutionFailureAsNotExecuted(t *testing.T) {
 		t.Fatalf("completes=%d body=%+v", v.completes, v.completeBody)
 	}
 }
+
+// A network exercise whose mesh address cannot be bound must never arm the
+// coordinator (no /ready call) and must still be closed out as not executed.
+func TestValidationTickClosesUnbindableNetworkExerciseWithoutArming(t *testing.T) {
+	run := cybersecurity.ValidationRun{ID: uuid.NewString(), Nonce: uuid.NewString(), Module: "network_canary", ExpiresAt: time.Now().Add(time.Minute),
+		// A CGNAT address that is not assigned to any local interface cannot be bound.
+		TargetIP: "100.127.255.254"}
+	v := &validationServer{run: run, tickVersion: 1, authorized: true, completeAck: map[string]any{"schemaVersion": 1, "accepted": true}}
+	c := v.start(t, run.ID) // an unexpected /ready request fails the test via the default route
+	if err := c.ValidationTick(context.Background(), "host_1", cybersecurity.Canary{Directory: t.TempDir()}); err != nil {
+		t.Fatalf("a failed network exercise is reported, not returned: %v", err)
+	}
+	if v.completes != 1 || v.completeBody.Executed || v.completeBody.Reason != "execution_failed" {
+		t.Fatalf("completes=%d body=%+v", v.completes, v.completeBody)
+	}
+}
+
+// A completion acknowledgement from an unknown schema is not proof the result
+// was recorded, even when it claims to be accepted.
+func TestValidationTickRejectsCompletionAckWithUnknownSchema(t *testing.T) {
+	run := cybersecurity.ValidationRun{ID: uuid.NewString(), Nonce: uuid.NewString(), Module: "canary_integrity", ExpiresAt: time.Now().Add(time.Minute)}
+	v := &validationServer{run: run, tickVersion: 1, authorized: true, completeAck: map[string]any{"schemaVersion": 2, "accepted": true}}
+	c := v.start(t, run.ID)
+	if err := c.ValidationTick(context.Background(), "host_1", cybersecurity.Canary{Directory: t.TempDir()}); err == nil || v.completes != 1 {
+		t.Fatalf("err=%v completes=%d", err, v.completes)
+	}
+}

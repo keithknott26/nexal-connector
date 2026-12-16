@@ -122,3 +122,36 @@ func TestDestinationFailsWhenStorageIsShared(t *testing.T) {
 		t.Fatalf("shared storage was written to: %v %v", entries, err)
 	}
 }
+
+// root() must fail rather than fall back to some other location when the home
+// directory is missing or unusable, and destination() must surface that failure
+// instead of reserving a path anywhere else.
+func TestRootAndDestinationFailWithoutUsableHome(t *testing.T) {
+	t.Run("HOME unset", func(t *testing.T) {
+		t.Setenv("HOME", "")
+		if base, err := root(); err == nil {
+			t.Fatalf("root %q accepted without a home directory", base)
+		}
+		if p, err := destination("donor-"); err == nil {
+			t.Fatalf("destination %q reserved without a home directory", p)
+		}
+	})
+	t.Run("HOME is a regular file", func(t *testing.T) {
+		// A file where the home directory should be makes MkdirAll fail with
+		// ENOTDIR, which holds even when the tests run as root.
+		home := filepath.Join(t.TempDir(), "home")
+		if err := os.WriteFile(home, []byte("x"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("HOME", home)
+		if base, err := root(); err == nil {
+			t.Fatalf("root %q accepted under a non-directory home", base)
+		}
+		if p, err := destination("receiver-"); err == nil {
+			t.Fatalf("destination %q reserved under a non-directory home", p)
+		}
+		if b, err := os.ReadFile(home); err != nil || string(b) != "x" {
+			t.Fatalf("home file was modified: %q %v", b, err)
+		}
+	})
+}

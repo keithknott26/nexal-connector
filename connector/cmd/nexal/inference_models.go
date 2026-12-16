@@ -230,14 +230,14 @@ func (p *plainInstall) render(ev any) {
 		if e.Total <= 0 {
 			return
 		}
+		// Print a file's first event, each new 10% step and its completion;
+		// anything else repeats a step already shown.
 		s := e.Bytes * 10 / e.Total
-		if prev, seen := p.step[e.File]; !seen || s > prev || e.Bytes == e.Total {
-			if seen && prev == s && e.Bytes != e.Total {
-				return
-			}
-			p.step[e.File] = s
-			writeLine(p.w, "  %s: %d%% (overall %s of %s)", e.File, e.Bytes*100/e.Total, gibText(e.OverallBytes), gibText(e.OverallTotal))
+		if prev, seen := p.step[e.File]; seen && s <= prev && e.Bytes != e.Total {
+			return
 		}
+		p.step[e.File] = s
+		writeLine(p.w, "  %s: %d%% (overall %s of %s)", e.File, e.Bytes*100/e.Total, gibText(e.OverallBytes), gibText(e.OverallTotal))
 	case inference.VerifiedEvent:
 		writeLine(p.w, "  verified %s", e.File)
 	case inference.DoneEvent:

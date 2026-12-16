@@ -83,6 +83,61 @@ class ValidateConfigTests(unittest.TestCase):
         self.assert_rejected('phi3', 'integer outside approved bounds',
                              original_max_position_embeddings=None)
 
+    def test_core_dimensions_must_be_plain_bounded_integers(self):
+        # True and 1.0 compare equal to 1 in Python, so only the type check stops them.
+        for kind in ('qwen3', 'phi3'):
+            for field in ('hidden_size', 'num_hidden_layers', 'intermediate_size',
+                          'num_attention_heads', 'num_key_value_heads', 'vocab_size'):
+                for value in (0, 1_000_001, True, 64.0, '64', None):
+                    with self.subTest(kind=kind, field=field, value=value):
+                        self.assert_rejected(kind, 'integer outside approved bounds', **{field: value})
+
+    def test_grouped_query_heads_must_divide_attention_heads(self):
+        for kind in ('qwen3', 'phi3'):
+            with self.subTest(kind=kind):
+                self.assert_rejected(kind, 'grouped-query attention', num_key_value_heads=3)
+                # More KV heads than attention heads cannot divide them either.
+                self.assert_rejected(kind, 'grouped-query attention', num_key_value_heads=8)
+                validate_config(kind, config(kind, num_key_value_heads=4))
+                validate_config(kind, config(kind, num_key_value_heads=1))
+
+    def test_context_length_has_an_inclusive_4608_floor(self):
+        for kind in ('qwen3', 'phi3'):
+            with self.subTest(kind=kind):
+                validate_config(kind, config(kind, max_position_embeddings=4608))
+                for value in (4607, 1_000_001, 8192.0, None):
+                    with self.subTest(value=value):
+                        self.assert_rejected(kind, 'integer outside approved bounds',
+                                             max_position_embeddings=value)
+
+    def test_normalization_and_rotary_base_must_be_positive_finite_numbers(self):
+        for kind in ('qwen3', 'phi3'):
+            for field in ('rms_norm_eps', 'rope_theta'):
+                for value in (0, -1e-5, float('inf'), float('nan'), True, '1e-5', None):
+                    with self.subTest(kind=kind, field=field, value=value):
+                        self.assert_rejected(kind, 'invalid normalization or rotary', **{field: value})
+
+    def test_phi_longrope_must_have_exactly_the_reviewed_shape(self):
+        good = config('phi3')['rope_scaling']
+        for rope in ({**good, 'type': 'su'}, {**good, 'factor': 2.0},
+                     {'type': 'longrope', 'short_factor': good['short_factor']},
+                     ['longrope'], 'longrope'):
+            with self.subTest(rope=rope):
+                self.assert_rejected('phi3', 'only reviewed Phi longrope', rope_scaling=rope)
+
+    def test_phi_longrope_factors_match_rotary_half_dimensions(self):
+        # tiny_config: 64 hidden / 4 heads * 0.75 = 12 rotary dimensions, so 6 factors.
+        good = config('phi3')['rope_scaling']
+        for key in ('short_factor', 'long_factor'):
+            for values in ([1.0] * 5, [1.0] * 7, [1.0] * 5 + [0], [1.0] * 5 + [-1.0],
+                           [1.0] * 5 + [float('nan')], [1.0] * 5 + [True],
+                           [1.0] * 5 + ['1.0'], {'0': 1.0}, None):
+                with self.subTest(key=key, values=values):
+                    self.assert_rejected('phi3', 'invalid Phi longrope factors',
+                                         rope_scaling={**good, key: values})
+        # Integer factors are valid positive finite numbers.
+        validate_config('phi3', config('phi3', rope_scaling={**good, 'long_factor': [2] * 6}))
+
 
 class FormatPromptTests(unittest.TestCase):
     def test_unknown_profile_rejected(self):

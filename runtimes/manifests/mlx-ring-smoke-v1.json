@@ -6,7 +6,7 @@
   "entrypoint": "nexal_mlx_entry.py",
   "entrypoint_sha256": "a7de43620d79d2b0401062db7ed58c490fea2373d6ed8ba486b603870a57dfc2",
   "implementation": "nexal_mlx/ring.py",
-  "implementation_sha256": "03b9e2106ca0a2d590076ad45a0f700d225abd2268f27198db0efd2b57db012d",
+  "implementation_sha256": "0c5b45e2a970ab46b5aafcefd9ba5bbc32e56ac7b76070dc0e3e0067333fb52b",
   "shared_runtime_manifest": "mlx-local-text-v1.json",
   "command": "ring-smoke",
   "coordinator_dispatch_enabled": false,

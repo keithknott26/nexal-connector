@@ -455,6 +455,20 @@ class RingTests(LocalFixture):
             with self.assertRaises(Rejected):
                 validate_hostfile(path, sha, 0)
 
+    def test_malformed_hostfile_pin_is_not_reported_as_a_changed_file(self):
+        # Only a well-formed pin can disagree with the file; anything else is a
+        # bad argument, refused before the hostfile is even opened.
+        path, sha = self.hosts()
+        for pin in (sha.upper(), sha[:-1], sha + "0", " " + sha, "", None, [sha]):
+            with self.subTest(pin=pin), \
+                 patch("nexal_mlx.ring.read_regular") as read, \
+                 self.assertRaisesRegex(Rejected, "pinned ring hostfile SHA-256") as caught:
+                validate_hostfile(path, pin, 0)
+            read.assert_not_called()
+            self.assertNotIn("changed", str(caught.exception))
+        with self.assertRaisesRegex(Rejected, "ring hostfile changed"):
+            validate_hostfile(path, "0" * 64, 0)
+
     def test_hostfile_rank_must_be_a_plain_in_range_integer(self):
         # smoke() exports the rank as MLX_RANK with str(): True would pass a
         # bare range check (True == 1) yet export "True", and 1.0 would export

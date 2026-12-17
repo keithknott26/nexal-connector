@@ -7,7 +7,7 @@ import threading
 import importlib
 
 from .runtime import config_from_file, verify_dependencies
-from .security import Rejected, absolute_local, digest, integer, read_regular
+from .security import SHA256, Rejected, absolute_local, digest, integer, read_regular
 
 RFC1918 = tuple(ipaddress.ip_network(value) for value in (
     "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
@@ -15,6 +15,12 @@ RFC1918 = tuple(ipaddress.ip_network(value) for value in (
 
 
 def validate_hostfile(path: str, expected_digest: str, rank: int) -> list:
+    # Checked before the file is read, as verify_model checks its manifest pin:
+    # an uppercase, truncated or non-string pin can never equal a hexdigest, so
+    # comparing it would misreport a mistyped --hostfile-sha256 as a hostfile
+    # that "changed" and send the operator looking at the wrong file.
+    if not isinstance(expected_digest, str) or not SHA256.fullmatch(expected_digest):
+        raise Rejected("a pinned ring hostfile SHA-256 is required")
     data = read_regular(absolute_local(path), 64 * 1024, private=True)
     if digest(data) != expected_digest:
         raise Rejected("ring hostfile changed")

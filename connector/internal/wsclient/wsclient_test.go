@@ -611,3 +611,114 @@ func TestTruncatedFrameReturnsUnexpectedEOF(t *testing.T) {
 		})
 	}
 }
+
+// rawUpgradeServer accepts one connection on a bare listener, hands the parsed
+// request to inspect, and writes response verbatim. A bare listener (not
+// httptest) is used so duplicated header lines reach inspect unmerged.
+func rawUpgradeServer(t *testing.T, inspect func(*http.Request), response func(key string) string) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+		req, err := http.ReadRequest(bufio.NewReader(conn))
+		if err != nil {
+			t.Errorf("server could not parse upgrade request: %v", err)
+			return
+		}
+		if inspect != nil {
+			inspect(req)
+		}
+		_, _ = io.WriteString(conn, response(req.Header.Get("Sec-WebSocket-Key")))
+	}()
+	return "http://" + ln.Addr().String()
+}
+
+func TestCallerHeadersCannotOverrideHandshakeHeaders(t *testing.T) {
+	inspected := make(chan struct{})
+	url := rawUpgradeServer(t, func(r *http.Request) {
+		defer close(inspected)
+		if r.Host != "" && strings.Contains(r.Host, "evil") {
+			t.Errorf("caller Host override reached the server: %q", r.Host)
+		}
+		for _, name := range []string{"Upgrade", "Connection", "Sec-WebSocket-Key", "Sec-WebSocket-Version"} {
+			if got := r.Header.Values(name); len(got) != 1 {
+				t.Errorf("%s sent %d times (%q), want exactly once", name, len(got), got)
+			}
+		}
+		if r.Header.Get("Sec-WebSocket-Version") != "13" || !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+			t.Errorf("handshake headers were altered: %v", r.Header)
+		}
+		if r.Header.Get("Sec-WebSocket-Key") == "caller-key" {
+			t.Error("caller Sec-WebSocket-Key replaced the generated one")
+		}
+		for _, name := range []string{"Sec-WebSocket-Extensions", "Sec-WebSocket-Protocol"} {
+			if v := r.Header.Values(name); len(v) != 0 {
+				t.Errorf("caller %s reached the server: %q", name, v)
+			}
+		}
+		if r.Header.Get("Authorization") != "Bearer tok" {
+			t.Errorf("ordinary caller header dropped: %q", r.Header.Get("Authorization"))
+		}
+	}, func(key string) string {
+		return "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " +
+			acceptFor(key) + "\r\n\r\n"
+	})
+	h := http.Header{}
+	h.Set("Authorization", "Bearer tok")
+	h.Set("Host", "evil.example")
+	h.Set("Upgrade", "h2c")
+	h.Set("Connection", "close")
+	h.Set("Sec-WebSocket-Key", "caller-key")
+	h.Set("Sec-WebSocket-Version", "8")
+	h.Set("Sec-WebSocket-Extensions", "permessage-deflate")
+	h.Set("Sec-WebSocket-Protocol", "chat")
+	c, err := Dial(context.Background(), Options{URL: url + "/events", Header: h,
+		AllowLoopbackHTTP: true, HandshakeTimeout: 3 * time.Second})
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+	_ = c.Close()
+	<-inspected
+}
+
+func TestUpgradeResponseMissingUpgradeOrConnectionIsRefused(t *testing.T) {
+	cases := map[string]string{
+		"no Upgrade":          "Connection: Upgrade\r\n",
+		"wrong Upgrade":       "Upgrade: h2c\r\nConnection: Upgrade\r\n",
+		"no Connection":       "Upgrade: websocket\r\n",
+		"Connection no token": "Upgrade: websocket\r\nConnection: keep-alive\r\n",
+	}
+	for name, headers := range cases {
+		t.Run(name, func(t *testing.T) {
+			url := rawUpgradeServer(t, nil, func(key string) string {
+				return "HTTP/1.1 101 Switching Protocols\r\n" + headers + "Sec-WebSocket-Accept: " + acceptFor(key) + "\r\n\r\n"
+			})
+			c, err := Dial(context.Background(), Options{URL: url, AllowLoopbackHTTP: true, HandshakeTimeout: 3 * time.Second})
+			if err == nil {
+				_ = c.Close()
+				t.Fatal("Dial accepted a 101 without a websocket Upgrade/Connection pair")
+			}
+			if !errors.Is(err, ErrProtocol) {
+				t.Fatalf("want ErrProtocol, got %v", err)
+			}
+		})
+	}
+}
+
+func TestMalformedUpgradeResponseIsAnError(t *testing.T) {
+	url := rawUpgradeServer(t, nil, func(string) string { return "not an http response\r\n\r\n" })
+	c, err := Dial(context.Background(), Options{URL: url, AllowLoopbackHTTP: true, HandshakeTimeout: 3 * time.Second})
+	if err == nil {
+		_ = c.Close()
+		t.Fatal("Dial accepted a malformed upgrade response")
+	}
+}

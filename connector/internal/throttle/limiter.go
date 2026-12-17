@@ -173,6 +173,9 @@ func (l *Limiter) Wait(ctx context.Context, n int64) error {
 // errInvalidWrite reports an underlying writer that returned an impossible count.
 var errInvalidWrite = errors.New("shaped writer: underlying writer returned an invalid count")
 
+// errInvalidRead reports an underlying reader that returned an impossible count.
+var errInvalidRead = errors.New("shaped reader: underlying reader returned an invalid count")
+
 // Writer shapes writes to an underlying stream. The context lives in the struct
 // because io.Writer has no context parameter and a shaped upload must still be
 // cancellable; construct one per transfer with that transfer's context.
@@ -266,5 +269,13 @@ func (s *Reader) Read(p []byte) (int, error) {
 	if err := s.limiter.Wait(s.ctx, int64(len(p))); err != nil {
 		return 0, err
 	}
-	return s.r.Read(p)
+	n, err := s.r.Read(p)
+	if n < 0 || n > len(p) {
+		// The Writer guard's mirror: a count outside [0, len(p)] breaks the io.Reader
+		// contract. Only len(p) bytes were charged and paced, so passing a larger count
+		// on would hand the caller bytes the budget and the rate never saw, and a
+		// negative one makes io.Copy or bufio panic on the slice expression.
+		return 0, errInvalidRead
+	}
+	return n, err
 }

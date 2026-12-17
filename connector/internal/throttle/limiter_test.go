@@ -309,3 +309,32 @@ func TestShapedWriterRefusesAnInvalidCountFromTheSink(t *testing.T) {
 		t.Fatalf("short sink: (%d, %v), want (10, io.ErrShortWrite)", got, err)
 	}
 }
+
+// countingReader reports a fixed count regardless of the buffer it was handed, which
+// is how a buggy source breaks the io.Reader contract.
+type countingReader struct{ n int }
+
+func (c countingReader) Read([]byte) (int, error) { return c.n, nil }
+
+// The Reader mirror of the sink check: a count outside [0, len(p)] — where len(p) is
+// the burst-clamped request, the only bytes charged and paced — must fail loudly
+// rather than reach a caller that slices its buffer with it.
+func TestShapedReaderRefusesAnInvalidCountFromTheSource(t *testing.T) {
+	for _, n := range []int{-1, 65} {
+		limiter, _ := NewLimiter(0, 64, newFakeClock())
+		r, _ := NewReader(context.Background(), countingReader{n: n}, limiter)
+		got, err := r.Read(make([]byte, 100))
+		if !errors.Is(err, errInvalidRead) {
+			t.Fatalf("source count %d: err = %v, want errInvalidRead", n, err)
+		}
+		if got != 0 {
+			t.Fatalf("source count %d: reported %d bytes read, want 0", n, got)
+		}
+	}
+	// A short but valid count passes through unchanged.
+	limiter, _ := NewLimiter(0, 64, newFakeClock())
+	r, _ := NewReader(context.Background(), countingReader{n: 64}, limiter)
+	if got, err := r.Read(make([]byte, 100)); err != nil || got != 64 {
+		t.Fatalf("full-burst source: (%d, %v), want (64, nil)", got, err)
+	}
+}

@@ -207,8 +207,8 @@ func (s Snapshot) busy() bool {
 	return false
 }
 
-// Publish writes the snapshot to path (mode 0600, replaced atomically) every interval until ctx ends, so the app
-// can draw it without asking the running connector. While nothing has happened for the whole window it rewrites
+// Publish writes the snapshot to path (mode 0600, replaced atomically) every interval until done is closed, so the
+// app can draw it without asking the running connector. While nothing has happened for the whole window it rewrites
 // the file only every 10 s, enough to show the connector is alive.
 func (m *Meter) Publish(done <-chan struct{}, path string, every time.Duration) {
 	if m == nil {
@@ -224,7 +224,6 @@ func (m *Meter) Publish(done <-chan struct{}, path string, every time.Duration) 
 		if !s.busy() && !lastWrite.IsZero() && time.Since(lastWrite) < idleEvery {
 			return
 		}
-		lastWrite = time.Now()
 		data, err := json.Marshal(s)
 		if err != nil {
 			return
@@ -237,7 +236,11 @@ func (m *Meter) Publish(done <-chan struct{}, path string, every time.Duration) 
 		cerr := tmp.Close()
 		if werr != nil || cerr != nil || os.Chmod(tmp.Name(), 0o600) != nil || os.Rename(tmp.Name(), path) != nil {
 			_ = os.Remove(tmp.Name())
+			return
 		}
+		// Recorded only once the file is in place: a failed write is not a heartbeat, and counting it as one left
+		// an idle connector without a snapshot for up to idleEvery after the failure had cleared.
+		lastWrite = time.Now()
 	}
 	write()
 	tick := time.NewTicker(every)

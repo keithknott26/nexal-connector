@@ -66,7 +66,11 @@ func Seal(t client.Transfer, expectedFingerprint string, b Bundle) (string, erro
 		return "", err
 	}
 	public, err := base64.StdEncoding.Strict().DecodeString(t.PublicKey)
-	if err != nil || len(expectedFingerprint) != 64 || Fingerprint(public) != expectedFingerprint {
+	// Strict still skips CR and LF, so a key with a line break decodes to the
+	// real key. Open binds to the canonical encoding and would refuse every
+	// bundle sealed to such a transfer, so it is refused here instead.
+	if err != nil || base64.StdEncoding.EncodeToString(public) != t.PublicKey ||
+		len(expectedFingerprint) != 64 || Fingerprint(public) != expectedFingerprint {
 		return "", errors.New("receiver public-key fingerprint mismatch")
 	}
 	pk, err := mlkem.NewEncapsulationKey768(public)

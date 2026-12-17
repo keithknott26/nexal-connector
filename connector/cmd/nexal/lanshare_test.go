@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -76,10 +77,49 @@ func TestLanShareStatusAndSetupReportMissingMacOSTools(t *testing.T) {
 	if err := lanshare.Available(); err == nil {
 		t.Skip("macOS sharing tools present; this test covers hosts without them")
 	}
+	// A valid request is needed to get past input validation to the host probe.
+	dir := t.TempDir()
+	if err := (lanshare.Desired{Path: dir, Name: "X"}).Validate(); err != nil {
+		t.Skipf("temp dir %s is not a shareable path here: %v", dir, err)
+	}
 	for _, sub := range []string{"status", "setup"} {
-		err := lanShareCommand(context.Background(), []string{sub, "--path", "/tmp/x", "--name", "X"})
+		err := lanShareCommand(context.Background(), []string{sub, "--path", dir, "--name", "X"})
 		if err == nil || !strings.Contains(err.Error(), "requires macOS") {
 			t.Fatalf("%s: want a requires-macOS error, got %v", sub, err)
+		}
+	}
+}
+
+// Bad input is reported as itself on every host, before the macOS tools are
+// probed: a typo in --path or --name must not be hidden behind "requires macOS",
+// and on a Mac it must be refused before anything is inspected.
+func TestLanShareStatusAndSetupReportBadInputBeforeProbingTheHost(t *testing.T) {
+	dir := t.TempDir()
+	missing := filepath.Join(dir, "missing")
+	file := filepath.Join(dir, "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		path, name, want string
+	}{
+		{"relative/dir", "Backups", "must be absolute"},
+		{missing, "Backups", "does not exist"},
+		{file, "Backups", "is not a directory"},
+		{dir, "", "must not be empty"},
+		{dir, "bad name", "may contain only"},
+	}
+	for _, sub := range []string{"status", "setup"} {
+		for _, tc := range cases {
+			out := captureStdout(t, func() {
+				err := lanShareCommand(context.Background(), []string{sub, "--path", tc.path, "--name", tc.name})
+				if err == nil || !strings.Contains(err.Error(), tc.want) {
+					t.Errorf("%s --path %q --name %q: want error containing %q, got %v", sub, tc.path, tc.name, tc.want, err)
+				}
+			})
+			if out != "" {
+				t.Errorf("%s --path %q --name %q wrote output for refused input: %s", sub, tc.path, tc.name, out)
+			}
 		}
 	}
 }

@@ -76,11 +76,14 @@ func lanShareStatus(ctx context.Context, args []string) error {
 	if f.NArg() != 0 {
 		return errors.New("usage: nexal lan-share status --path /abs/folder --name ShareName")
 	}
-	if err := lanshare.Available(); err != nil {
-		return err
-	}
+	// The requested path and name are checked before the host is probed, so a
+	// typo is reported as itself rather than hidden behind "requires macOS".
+	// Validate only reads the path's metadata; it changes nothing.
 	desired := lanshare.Desired{Path: *path, Name: *name}
 	if err := desired.Validate(); err != nil {
+		return err
+	}
+	if err := lanshare.Available(); err != nil {
 		return err
 	}
 	state, err := lanshare.Inspect(ctx, lanshare.ExecRunner{}, desired)
@@ -135,11 +138,14 @@ func lanShareSetup(ctx context.Context, args []string) error {
 	if f.NArg() != 0 {
 		return errors.New("usage: nexal lan-share setup --path /abs/folder --name ShareName [--dry-run] [--elevate=false]")
 	}
-	if err := lanshare.Available(); err != nil {
-		return err
-	}
+	// The requested path and name are checked before the host is probed, so a
+	// typo is reported as itself rather than hidden behind "requires macOS".
+	// Validate only reads the path's metadata; it changes nothing.
 	desired := lanshare.Desired{Path: *path, Name: *name}
 	if err := desired.Validate(); err != nil {
+		return err
+	}
+	if err := lanshare.Available(); err != nil {
 		return err
 	}
 	runner := lanshare.ExecRunner{}

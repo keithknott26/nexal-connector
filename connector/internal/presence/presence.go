@@ -562,10 +562,14 @@ func (c *Client) reportInfo(ctx context.Context, conn Conn, snapshotSeen <-chan 
 		if ctx.Err() != nil {
 			return
 		}
-		if shouldReportInfo(last, info, sent, time.Since(lastSent)) {
+		// The injected clock, not the wall clock, times the freshness refresh, like
+		// every other interval in this client, so a test driving Clock and Sleep
+		// sees the five-minute resend instead of real time never reaching it.
+		now := c.opts.Clock()
+		if shouldReportInfo(last, info, sent, now.Sub(lastSent)) {
 			frame, err := json.Marshal(map[string]any{"v": 1, "type": "host.info", "info": info})
 			if err == nil && conn.WriteText(frame) == nil {
-				last, sent, lastSent = info, true, time.Now()
+				last, sent, lastSent = info, true, now
 			}
 		}
 		if c.opts.Sleep(ctx, every) != nil {

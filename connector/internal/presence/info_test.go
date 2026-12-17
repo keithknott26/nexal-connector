@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -111,5 +112,66 @@ func TestSnapshotRefreshesKnownInfoAtCap(t *testing.T) {
 	}
 	if _, added := infos["peer2"]; added || len(infos) != maxOnline {
 		t.Fatalf("new host admitted past the cap: len=%d", len(infos))
+	}
+}
+
+// The five-minute freshness resend of unchanged details must follow the
+// injected Clock: with Sleep advancing that clock one InfoEvery per check, a
+// report goes out at t=0 and again at t=InfoRefreshInterval, and not between.
+func TestUnchangedHostInfoRefreshesOnTheInjectedClock(t *testing.T) {
+	conn := newFake(nil, `{"v":1,"type":"snapshot","online":["self"],"at":"x"}`)
+	const every = time.Minute
+	checks := int(InfoRefreshInterval/every) + 1 // t=0 .. t=InfoRefreshInterval
+	var mu sync.Mutex
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	infoSleeps := 0
+	done := make(chan struct{})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	c, err := New(Options{
+		HostID:    "self",
+		Dial:      func(context.Context) (Conn, error) { return conn, nil },
+		Info:      func(context.Context) sysinfo.Info { return sysinfo.Info{OS: "macOS 27.0", Cores: 10} },
+		InfoEvery: every,
+		Clock: func() time.Time {
+			mu.Lock()
+			defer mu.Unlock()
+			return now
+		},
+		Sleep: func(ctx context.Context, d time.Duration) error {
+			if d != every {
+				<-ctx.Done()
+				return ctx.Err()
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			infoSleeps++
+			if infoSleeps == checks {
+				close(done)
+				return context.Canceled
+			}
+			now = now.Add(d)
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = c.Run(ctx) }()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("info loop never reached the refresh interval")
+	}
+	conn.mu.Lock()
+	defer conn.mu.Unlock()
+	frames := 0
+	for _, w := range conn.written {
+		if strings.Contains(w, `"host.info"`) {
+			frames++
+		}
+	}
+	if frames != 2 {
+		t.Fatalf("host.info frames = %d over %d checks, want 2 (initial + one freshness refresh)", frames, checks)
 	}
 }

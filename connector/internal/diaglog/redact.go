@@ -46,8 +46,12 @@ var (
 	// Basic credentials are only base64 of user:password, usually too short
 	// for longRun to catch. Matched only after an Authorization header name
 	// (Proxy-Authorization included), so prose such as "basic setup" is kept.
-	basicAuth   = regexp.MustCompile(`(?i)(authorization\\?"?\s*[:=]\s*\\?"?basic\s+)[A-Za-z0-9+/=]+`)
-	urlUserinfo = regexp.MustCompile(`://[^/\s:@"]+:[^/\s@"]+@`)
+	basicAuth = regexp.MustCompile(`(?i)(authorization\\?"?\s*[:=]\s*\\?"?basic\s+)[A-Za-z0-9+/=]+`)
+	// The password runs to the LAST '@' before the path, as url.Parse reads
+	// it: an unencoded '@' in a pasted password ("://u:p@ss@host") would
+	// otherwise end the match early and leave the rest of the password ("ss")
+	// in the bundle. Greedy over-reach into a later '@' only over-redacts.
+	urlUserinfo = regexp.MustCompile(`://[^/\s:@"]+:[^/\s"]+@`)
 	// A key whose name says it holds a secret, in JSON ("key":"v") or k=v form.
 	// The quotes may be backslash-escaped (\"key\":\"v\"): that is how a JSON
 	// body looks once slog has written it as a string attribute, which is the

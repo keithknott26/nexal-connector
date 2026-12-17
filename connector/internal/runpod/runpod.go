@@ -234,13 +234,7 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any, sec
 		// A reply that echoes the key (it should not) must not carry it into an error shown to the owner. A
 		// validation error that quotes the rejected request is likelier, and that is how a secret in the body
 		// would come back.
-		msg := errorMessage(raw)
-		for _, secret := range append([]string{c.Key}, secrets...) {
-			if secret != "" {
-				msg = strings.ReplaceAll(msg, secret, "[redacted]")
-			}
-		}
-		return &Error{Status: resp.StatusCode, Message: msg}
+		return &Error{Status: resp.StatusCode, Message: errorMessage(raw, append([]string{c.Key}, secrets...)...)}
 	}
 	if out != nil && len(bytes.TrimSpace(raw)) > 0 {
 		if err := json.Unmarshal(raw, out); err != nil {
@@ -250,8 +244,12 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any, sec
 	return nil
 }
 
-// errorMessage pulls a short human message out of a RunPod error body.
-func errorMessage(raw []byte) string {
+// errorMessage pulls a short human message out of a RunPod error body, with every non-empty secret replaced by
+// "[redacted]".
+//
+// Redaction happens before the message is cut to length. Cutting first would let a secret that straddles the
+// cut survive as an unredacted prefix -- not a whole match, so ReplaceAll would never see it.
+func errorMessage(raw []byte, secrets ...string) string {
 	var v struct {
 		Error   string `json:"error"`
 		Message string `json:"message"`
@@ -273,6 +271,11 @@ func errorMessage(raw []byte) string {
 		return r
 	}, msg)
 	msg = strings.Join(strings.Fields(msg), " ")
+	for _, secret := range secrets {
+		if secret != "" {
+			msg = strings.ReplaceAll(msg, secret, "[redacted]")
+		}
+	}
 	if len(msg) > 300 {
 		// Cut on a rune boundary so a multi-byte character is never split.
 		cut := 300

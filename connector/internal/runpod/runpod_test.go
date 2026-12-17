@@ -528,3 +528,27 @@ func TestProvisionRefusesRepliesWithoutAnID(t *testing.T) {
 		})
 	}
 }
+
+// A secret quoted near the 300-byte cut must be redacted whole before the cut, not left as an unredacted prefix
+// that ReplaceAll can no longer match.
+func TestRejectedReplyRedactsASecretStraddlingTheLengthCut(t *testing.T) {
+	prefix := strings.Repeat("x", 290) + " "
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": prefix + testKey})
+	}))
+	defer srv.Close()
+	c := &Client{Base: srv.URL, Key: testKey}
+
+	_, err := c.Exists(context.Background(), "abc123")
+	if err == nil {
+		t.Fatal("want an error")
+	}
+	if strings.Contains(err.Error(), testKey[:4]) {
+		t.Fatalf("part of the API key leaked into the error: %v", err)
+	}
+	if want := "RunPod returned 400: " + prefix + "[redacted"; err.Error() != want {
+		t.Fatalf("error = %q, want %q", err, want)
+	}
+}

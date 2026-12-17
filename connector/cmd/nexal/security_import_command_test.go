@@ -31,12 +31,22 @@ func TestSecurityImportCommandRejectsBadInputBeforeNetwork(t *testing.T) {
 		{"directory input", []string{"--config", cfg, "--input", dir}, "regular file"},
 		{"empty capture", []string{"--config", cfg, "--input", empty, "--source-id", "s", "--rules-version", "r"}, "capture is empty"},
 		{"unknown flag", []string{"--nope"}, "invalid command flags"},
+		// Flag errors name the flags, not a capture line, and never echo values.
+		{"missing source-id", []string{"--config", cfg, "--input", empty, "--rules-version", "r"}, "--source-id and --rules-version must be"},
+		{"path-like source-id", []string{"--config", cfg, "--input", empty, "--source-id", "../secret/path", "--rules-version", "r"}, "--source-id and --rules-version must be"},
+		{"overlong source-id", []string{"--config", cfg, "--input", empty, "--source-id", strings.Repeat("c", 81), "--rules-version", "r"}, "--source-id and --rules-version must be"},
+		{"missing rules-version", []string{"--config", cfg, "--input", empty, "--source-id", "s"}, "--source-id and --rules-version must be"},
+		{"invalid rules-version", []string{"--config", cfg, "--input", empty, "--source-id", "s", "--rules-version", "bad version!"}, "--source-id and --rules-version must be"},
+		{"overlong rules-version", []string{"--config", cfg, "--input", empty, "--source-id", "s", "--rules-version", strings.Repeat("v", 41)}, "--source-id and --rules-version must be"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			err := securityImportCommand(context.Background(), tc.args)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("securityImportCommand(%v) = %v, want error containing %q", tc.args, err, tc.want)
+			}
+			if strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "bad version") {
+				t.Fatalf("error echoes a flag value: %v", err)
 			}
 		})
 	}

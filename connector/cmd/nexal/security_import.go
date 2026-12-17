@@ -40,6 +40,12 @@ func securityImportCommand(ctx context.Context, args []string) error {
 	if err != nil || !stat.Mode().IsRegular() || stat.Size() > 16<<20 {
 		return errors.New("capture must be a regular file of at most 16 MiB")
 	}
+	// Checked before any line is read. NormalizeEVE refuses these too, but per
+	// line, so a bad flag surfaced as "invalid security capture at line 1" and
+	// sent the operator looking at a capture that was fine. Values are not echoed.
+	if cybersecurity.ValidateEVESource(*source, *rules) != nil {
+		return errors.New("--source-id and --rules-version must be letters/digits/_/- (at most 80 and 40 characters)")
+	}
 	events, err := readSecurityCapture(file, *source, *rules, time.Now())
 	if err != nil {
 		return err

@@ -77,9 +77,27 @@ func TestRecoveryAuthorityPublicKeyDecodeIsStrict(t *testing.T) {
 		t.Fatal("valid key rejected")
 	}
 	for _, bad := range []string{"", "not-base64", base64.RawURLEncoding.EncodeToString(pub[:10]),
-		nonCanonical(t, raw), raw[:20] + "\n" + raw[20:], raw + "\r\n", raw + "="} {
-		if _, err := DecodeRecoveryPublicKey(bad); err == nil {
-			t.Fatalf("bad key %q accepted", bad)
+		nonCanonical(t, raw), raw[:20] + "\n" + raw[20:], raw + "\r\n", raw + "=",
+		// The right total length, with line breaks standing in for characters:
+		// lenient decoding skips them and yields a short key without an error.
+		raw[:39] + "\n\n\n\n", raw[:41] + "\r\n"} {
+		if got, err := DecodeRecoveryPublicKey(bad); err == nil {
+			t.Fatalf("bad key %q accepted as %d bytes", bad, len(got))
+		}
+	}
+}
+
+func TestRecoveryAuthorizationRefusesSignatureWithLineBreaksInPlaceOfCharacters(t *testing.T) {
+	now := time.Now().UTC()
+	grant, selected, pub := authorizedFixture(t, now)
+	for _, padded := range []string{grant.Signature[:84] + "\r\n", grant.Signature[:82] + "\n\n\n\n"} {
+		if _, err := decodeCanonical(padded, ed25519.SignatureSize); err == nil {
+			t.Fatalf("signature %q with line breaks decoded", padded)
+		}
+		candidate := grant
+		candidate.Signature = padded
+		if VerifyRecoveryAuthorization(candidate, pub, selected, now, true) == nil {
+			t.Fatalf("signature %q accepted", padded)
 		}
 	}
 }

@@ -95,11 +95,22 @@ func DecodeRecoveryPublicKey(raw string) (ed25519.PublicKey, error) {
 // and ignores the unused low bits of the final character, so without this a
 // 64-byte signature has sixteen accepted spellings (more with line breaks) and
 // a grant could be re-presented under a signature string that differs from the
-// one the coordinator issued. The exact-length check is what excludes the line
-// breaks: Strict alone still skips them.
+// one the coordinator issued. Strict alone still skips line breaks, and the
+// encoded-length check alone does not exclude them either: a string of the right
+// length with line breaks standing in for some characters decodes, without
+// error, to fewer than size bytes. Checking the decoded length is what closes
+// that, since only a string of exactly EncodedLen(size) alphabet characters
+// decodes to size bytes.
 func decodeCanonical(raw string, size int) ([]byte, error) {
 	if len(raw) != base64.RawURLEncoding.EncodedLen(size) {
 		return nil, errors.New("not canonical base64url of the expected size")
 	}
-	return base64.RawURLEncoding.Strict().DecodeString(raw)
+	b, err := base64.RawURLEncoding.Strict().DecodeString(raw)
+	if err != nil {
+		return nil, err
+	}
+	if len(b) != size {
+		return nil, errors.New("not canonical base64url of the expected size")
+	}
+	return b, nil
 }

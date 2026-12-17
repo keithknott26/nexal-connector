@@ -147,3 +147,32 @@ func TestReplaceReviewedSwapsFileAndCleansUpOnFailure(t *testing.T) {
 		t.Fatalf("temp file left after failed rename: %v", err)
 	}
 }
+
+// An id that is not in the catalog is refused by the pinner before any Hugging
+// Face request, and the refusal leaves no trace: the pins file is untouched, no
+// sibling ".tmp" appears next to it, and the scratch hashing directory is removed.
+func TestReviewRefusesUnknownModelOfflineWithoutLeavingFiles(t *testing.T) {
+	dir := t.TempDir()
+	out := filepath.Join(dir, "reviewed-pins.json")
+	const pins = `{"schemaVersion":1,"pins":{}}`
+	if err := os.WriteFile(out, []byte(pins), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	scratch := t.TempDir()
+	t.Setenv("TMPDIR", scratch)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // any network attempt would fail with a cancellation, not model_not_found
+	err := inferenceReview(ctx, []string{"not-a-catalog-model", "--revision", strings.Repeat("a", 40), "--out", out, "--config", filepath.Join(dir, "config.json")})
+	if err == nil || errCode(err) != "model_not_found" {
+		t.Fatalf("want model_not_found, got %v", err)
+	}
+	if b, _ := os.ReadFile(out); string(b) != pins {
+		t.Fatal("a refused review modified the pins file")
+	}
+	if _, err := os.Stat(out + ".tmp"); !os.IsNotExist(err) {
+		t.Fatalf("a refused review left %s.tmp behind (stat err %v)", out, err)
+	}
+	if left, _ := os.ReadDir(scratch); len(left) != 0 {
+		t.Fatalf("a refused review left scratch entries behind: %v", left)
+	}
+}

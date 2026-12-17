@@ -176,7 +176,10 @@ func CollectLocal(ctx context.Context) Facts {
 	return f
 }
 
-var wompRE = regexp.MustCompile(`(?m)^\s*womp\s+([01])\s*$`)
+// Only spaces and tabs separate the fields (plus a tolerated trailing \r): with
+// \s, which also matches a newline, a bare "womp" line followed by a line
+// holding just "1" or "0" was read as one setting.
+var wompRE = regexp.MustCompile(`(?m)^[ \t]*womp[ \t]+([01])[ \t\r]*$`)
 
 // ParseWomp reads the "womp" line of `pmset -g` output. Exactly one line of
 // the exact shape " womp   1" is believed; zero lines (a Mac without the
@@ -199,7 +202,9 @@ func ParseWomp(b []byte) string {
 // systemHardwarePorts is a variable so tests can substitute a fixed list.
 var systemHardwarePorts = hardwarePortMACs
 
-var hwAddrRE = regexp.MustCompile(`(?m)^Ethernet Address:\s*([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5})\s*$`)
+// As with wompRE, the address must sit on the "Ethernet Address:" line itself;
+// a port with no address must not borrow one from the line after it.
+var hwAddrRE = regexp.MustCompile(`(?m)^Ethernet Address:[ \t]*([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5})[ \t\r]*$`)
 
 // ParseHardwarePorts extracts the globally unique addresses from `networksetup
 // -listallhardwareports` ("Ethernet Address: aa:bb:cc:dd:ee:ff" under each port).

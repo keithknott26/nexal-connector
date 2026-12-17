@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"net"
 	"strconv"
 	"strings"
@@ -215,8 +216,11 @@ func parseCollectiveValues(raw string) ([]float64, error) {
 		if err != nil {
 			return nil, errors.New("--values must be a comma-separated list of finite decimal numbers")
 		}
-		// Rejects NaN and ±Inf: v != v is true only for NaN.
-		if v != v || v > 1e308 || v < -1e308 {
+		// ParseFloat accepts "NaN" and "Inf" without error, so they are refused
+		// here. Finite values all the way to ±math.MaxFloat64 are accepted: a
+		// fixed ±1e308 bound refused finite input under the "must be finite"
+		// message, and could not prevent overflow anyway (1e308+1e308 is +Inf).
+		if math.IsNaN(v) || math.IsInf(v, 0) {
 			return nil, errors.New("--values must be finite: NaN or infinity would silently poison every rank's result")
 		}
 		out = append(out, v)

@@ -251,6 +251,20 @@ func TestParseReduceOpAndValues(t *testing.T) {
 			t.Errorf("parseCollectiveValues(%q) accepted", raw)
 		}
 	}
+	// Every finite float64 is accepted, including those above 1e308; a value
+	// beyond float64 range ("1e309") is a parse error, not a silent ±Inf.
+	extremes, err := parseCollectiveValues("1.5e308,-1.7976931348623157e308,5e-324")
+	if err != nil {
+		t.Fatalf("finite extremes refused: %v", err)
+	}
+	if extremes[0] != 1.5e308 || extremes[1] != -math.MaxFloat64 || extremes[2] != math.SmallestNonzeroFloat64 {
+		t.Fatalf("extremes = %v", extremes)
+	}
+	for _, raw := range []string{"1e309", "-1e309", "1,+Inf", "1,infinity", "1,nan"} {
+		if _, err := parseCollectiveValues(raw); err == nil {
+			t.Errorf("parseCollectiveValues(%q) accepted", raw)
+		}
+	}
 	if _, err := parseCollectiveValues(strings.TrimSuffix(strings.Repeat("1,", maxCollectiveListValues+1), ",")); err == nil {
 		t.Error("an over-long value list was accepted")
 	}

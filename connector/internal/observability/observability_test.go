@@ -259,6 +259,8 @@ func TestStartRejectsUnsafeCollectorEndpoints(t *testing.T) {
 		"https://user:pass@collector.example", // embedded credentials
 		"https://collector.example/?key=1",    // query string
 		"https://collector.example/#frag",     // fragment
+		"https://collector.example/?",         // empty query: the OTLP path would land in it
+		"https://collector.example#",          // empty fragment: the OTLP path would land in it
 		"https://",                            // no host
 		"collector.example:4318",              // no scheme
 		"http://[::1",                         // unparseable

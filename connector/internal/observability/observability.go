@@ -48,7 +48,10 @@ func Start(ctx context.Context) (func(context.Context) error, error) {
 		return func(context.Context) error { return nil }, nil
 	}
 	u, err := url.Parse(endpoint)
-	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" ||
+	// The OTLP paths are appended to the raw endpoint string, so a bare trailing
+	// '?' or '#' (which leaves RawQuery and Fragment empty) would still turn
+	// "/v1/traces" into a query or fragment and export to the collector's root.
+	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || strings.ContainsAny(endpoint, "?#") ||
 		(u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost" || u.Hostname() == "::1"))) {
 		return nil, errors.New("invalid telemetry collector endpoint")
 	}

@@ -194,3 +194,30 @@ func TestCompareGuardsAndUnseenFeatureFloor(t *testing.T) {
 		t.Fatalf("unseen feature deviation: %+v err=%v", d, err)
 	}
 }
+
+func TestObserveToleratesNilBaselinesAndRefusesSampleOverflow(t *testing.T) {
+	start := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
+	ok := Aggregate{Samples: 2, FeatureCounts: map[string]uint64{"process_exec": 1}}
+	s, _ := NewBaseline(start, 7*24*time.Hour)
+	// State decoded from JSON with "baselines": null must not panic.
+	s.Baselines = nil
+	if err := s.Observe(start, WindowWeekly, ok, false); err != nil {
+		t.Fatalf("nil baselines map: %v", err)
+	}
+	if s.Baselines[WindowWeekly].Samples != 2 {
+		t.Fatalf("observation not recorded: %+v", s.Baselines)
+	}
+
+	s, _ = NewBaseline(start, 7*24*time.Hour)
+	s.Baselines[WindowWeekly] = Aggregate{Samples: ^uint64(0) - 1}
+	if err := s.Observe(start, WindowWeekly, ok, false); err == nil {
+		t.Fatal("sample count overflow accepted")
+	}
+	if len(s.ObservedBuckets) != 0 || s.Revision != 0 || s.Baselines[WindowWeekly].Samples != ^uint64(0)-1 {
+		t.Fatalf("refused overflow mutated state: %+v", s)
+	}
+	// A threat observation is never merged, so it cannot overflow and is still held.
+	if err := s.Observe(start, WindowWeekly, ok, true); !errors.Is(err, ErrReviewRequired) || s.ThreatsHeld != 1 {
+		t.Fatalf("threat at saturated baseline: err=%v held=%d", err, s.ThreatsHeld)
+	}
+}

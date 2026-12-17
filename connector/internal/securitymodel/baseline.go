@@ -67,11 +67,16 @@ func (s *State) Observe(now time.Time, window Window, aggregate Aggregate, detec
 		return err
 	}
 	key := fmt.Sprintf("%s:%s:%s", window, start.Format(time.RFC3339), end.Format(time.RFC3339))
-	if s.ObservedBuckets == nil {
-		s.ObservedBuckets = make(map[string]bool)
-	}
 	if s.ObservedBuckets[key] {
 		return errors.New("baseline window already observed")
+	}
+	// Refuse before recording the bucket: a wrapped Samples total would let
+	// feature counts exceed it and silently skew every later comparison.
+	if !detectedThreat && s.Baselines[window].Samples > math.MaxUint64-aggregate.Samples {
+		return errors.New("baseline sample count overflow")
+	}
+	if s.ObservedBuckets == nil {
+		s.ObservedBuckets = make(map[string]bool)
 	}
 	s.ObservedBuckets[key] = true
 	if detectedThreat {
@@ -82,6 +87,10 @@ func (s *State) Observe(now time.Time, window Window, aggregate Aggregate, detec
 	}
 	if s.Phase != PhaseObserving {
 		return ErrReviewRequired
+	}
+	// State decoded from JSON with "baselines": null has a nil map.
+	if s.Baselines == nil {
+		s.Baselines = make(map[Window]Aggregate)
 	}
 	s.Baselines[window] = merge(s.Baselines[window], aggregate)
 	s.Revision++

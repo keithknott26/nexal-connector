@@ -483,6 +483,8 @@ class RingTests(LocalFixture):
             # int() accepts these, so only the isdecimal/isascii gate stops them.
             "underscore port": [["192.168.1.10:5_100"], peer],
             "whitespace port": [["192.168.1.10: 5100"], peer],
+            # The planner never pads a port, and int() would read this as 5100.
+            "zero-padded port": [["192.168.1.10:05100"], peer],
             # Only RFC1918 is approved: not loopback, CGNAT mesh, public or IPv6.
             "loopback": [["127.0.0.1:5100"], peer],
             "CGNAT mesh range": [["100.64.0.1:5100"], peer],

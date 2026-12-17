@@ -44,7 +44,12 @@ def validate_hostfile(path: str, expected_digest: str, rank: int) -> list:
             raise Rejected("invalid peer address") from error
         if not separator or not any(ip in network for network in RFC1918):
             raise Rejected("only explicit RFC1918 LAN addresses are approved")
-        if not port.isascii() or not port.isdecimal() or not 1024 <= number <= 65535:
+        # str(number) == port refuses a zero-padded port such as "05100": int()
+        # reads it as 5100, but the Go planner writes ports with
+        # netip.AddrPort.String(), which never pads, so such a hostfile is not
+        # one it produced (the same reasoning that refuses a zero-padded octet).
+        if (not port.isascii() or not port.isdecimal() or port != str(number)
+                or not 1024 <= number <= 65535):
             raise Rejected("nonprivileged numeric peer port required")
         if address in seen:
             raise Rejected("each rank must use a distinct approved peer address")

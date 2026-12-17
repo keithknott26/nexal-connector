@@ -47,6 +47,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math"
 	"math/bits"
 	"sync"
 	"time"
@@ -280,11 +281,24 @@ func (b *Budget) Resync(ctx context.Context) error {
 // in fact accepted and only its response was lost, this double-counts one batch until the
 // retry succeeds — the deliberate direction, since over-counting costs a donor a little
 // speed and under-counting costs them an ISP bill.
+//
+// The sum saturates rather than wrapping. UsedBytes is whatever the coordinator sent, so
+// a figure near 2^64 (a buggy or hostile answer) would otherwise wrap localUsed to a
+// small number and turn an exhausted window into a nearly full allowance — the
+// under-counting direction again. Saturating pins it at "spent", which Charge refuses.
 func (b *Budget) adoptLocked(window Window) {
 	window.RetrievedAt = b.clock.Now()
 	b.window = window
 	b.synced = true
-	b.localUsed = window.UsedBytes + b.pendingBytes + b.unreported
+	b.localUsed = saturatingAdd(saturatingAdd(window.UsedBytes, b.pendingBytes), b.unreported)
+}
+
+// saturatingAdd returns a+b, or math.MaxUint64 when the sum would wrap.
+func saturatingAdd(a, b uint64) uint64 {
+	if a > math.MaxUint64-b {
+		return math.MaxUint64
+	}
+	return a + b
 }
 
 // Allowance is the enforcement decision handed to the shaper and the UI.

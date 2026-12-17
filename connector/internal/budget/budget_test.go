@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"math/big"
 	"strings"
 	"sync"
@@ -889,5 +890,33 @@ func TestTaperRateGuardsAndExtremes(t *testing.T) {
 		if got > floor {
 			t.Fatalf("taperRate(%d, %d, %d) = %d exceeds the floor", floor, remaining, taperFrom, got)
 		}
+	}
+}
+
+// UsedBytes comes from the coordinator. A figure near 2^64 used to wrap localUsed once
+// the pending and unreported bytes were added back, turning an exhausted window into an
+// almost untouched one. It must saturate so Charge keeps refusing.
+func TestAdoptSaturatesAWrappingUsedFigure(t *testing.T) {
+	budget, coordinator, _ := newBudget(t, window(250*gib, 0))
+	if err := budget.Sync(context.Background()); err != nil {
+		t.Fatalf("Sync: %v", err)
+	}
+	if err := budget.Charge(int64(10 * gib)); err != nil {
+		t.Fatalf("Charge: %v", err)
+	}
+	coordinator.mu.Lock()
+	coordinator.window = window(250*gib, math.MaxUint64-gib)
+	coordinator.mu.Unlock()
+	if err := budget.Resync(context.Background()); err != nil {
+		t.Fatalf("Resync: %v", err)
+	}
+	if used := budget.Snapshot().UsedBytes; used != math.MaxUint64 {
+		t.Fatalf("used %d, want saturation at %d", used, uint64(math.MaxUint64))
+	}
+	if err := budget.Charge(1); !errors.Is(err, ErrExhausted) {
+		t.Fatalf("Charge after a wrapping window = %v, want ErrExhausted", err)
+	}
+	if got := saturatingAdd(1, 2); got != 3 {
+		t.Fatalf("saturatingAdd(1, 2) = %d", got)
 	}
 }

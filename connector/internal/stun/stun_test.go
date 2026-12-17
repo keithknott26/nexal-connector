@@ -146,6 +146,43 @@ func TestXORMappedAddressWinsOverLegacy(t *testing.T) {
 	}
 }
 
+// A legacy attribute is only a fallback, so its fault must not throw away a
+// valid XOR form later in the same message -- but with no XOR form to fall
+// back on, a malformed legacy attribute is still the server's final answer.
+func TestMalformedLegacyAddressDoesNotDiscardXORForm(t *testing.T) {
+	_, txid, err := NewBindingRequest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// MAPPED-ADDRESS 0.0.0.0:0 is refused by decodeAddress as unusable.
+	legacyMsg := EncodeBindingSuccess(txid, netip.MustParseAddrPort("0.0.0.0:0"), false)
+	xorMsg := EncodeBindingSuccess(txid, netip.MustParseAddrPort("203.0.113.9:443"), true)
+	if _, _, err := Parse(legacyMsg, txid); !errors.Is(err, ErrMalformed) {
+		t.Fatalf("legacy-only unusable address: err = %v, want ErrMalformed", err)
+	}
+	body := append(append([]byte{}, legacyMsg[headerBytes:]...), xorMsg[headerBytes:]...)
+	msg := append([]byte{}, legacyMsg[:headerBytes]...)
+	binary.BigEndian.PutUint16(msg[2:4], uint16(len(body)))
+	msg = append(msg, body...)
+	got, legacy, err := Parse(msg, txid)
+	if err != nil {
+		t.Fatalf("Parse: %v; a malformed legacy attribute discarded the XOR form", err)
+	}
+	if got != netip.MustParseAddrPort("203.0.113.9:443") || legacy {
+		t.Fatalf("got %v legacy=%v; want the XOR form", got, legacy)
+	}
+	// A valid legacy attribute followed by a malformed one stays refused, as
+	// before: the message does not agree with itself.
+	good := EncodeBindingSuccess(txid, netip.MustParseAddrPort("198.51.100.7:3478"), false)
+	body = append(append([]byte{}, good[headerBytes:]...), legacyMsg[headerBytes:]...)
+	msg = append([]byte{}, good[:headerBytes]...)
+	binary.BigEndian.PutUint16(msg[2:4], uint16(len(body)))
+	msg = append(msg, body...)
+	if _, _, err := Parse(msg, txid); !errors.Is(err, ErrMalformed) {
+		t.Fatalf("valid then malformed legacy: err = %v, want ErrMalformed", err)
+	}
+}
+
 // The single most important test in this package: a reply that does not carry
 // our transaction id must never produce an address, however well-formed it is.
 func TestWrongTransactionIDIsNeverTrusted(t *testing.T) {

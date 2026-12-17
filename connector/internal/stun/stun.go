@@ -514,6 +514,7 @@ func Parse(msg []byte, txid TransactionID) (netip.AddrPort, bool, error) {
 
 	var mapped netip.AddrPort
 	var haveMapped bool
+	var mappedErr error
 	body := msg[headerBytes:]
 	for len(body) > 0 {
 		if len(body) < 4 {
@@ -537,14 +538,19 @@ func Parse(msg []byte, txid TransactionID) (netip.AddrPort, bool, error) {
 			// NAT ALG cannot silently rewrite.
 			return addr, false, nil
 		case attrMappedAddress:
-			addr, err := decodeAddress(value, txid, false)
-			if err != nil {
-				return netip.AddrPort{}, false, err
-			}
 			// Remembered, not returned: a later XOR-MAPPED-ADDRESS in the same
 			// message is the better answer, so the legacy value is only a
-			// fallback for pre-RFC-5389 servers.
-			mapped, haveMapped = addr, true
+			// fallback for pre-RFC-5389 servers. Its fault is remembered the
+			// same way: a legacy attribute a NAT ALG mangled must not discard
+			// a valid XOR form after it, but with no XOR form it is final.
+			addr, err := decodeAddress(value, txid, false)
+			if err != nil {
+				if mappedErr == nil {
+					mappedErr = err
+				}
+			} else {
+				mapped, haveMapped = addr, true
+			}
 		case attrAlternateServer:
 			// Ignored on purpose. Following a redirect chosen by whoever answered
 			// would turn one reply into an instruction to send packets anywhere.
@@ -554,6 +560,9 @@ func Parse(msg []byte, txid TransactionID) (netip.AddrPort, bool, error) {
 			// Unknown comprehension-optional attributes are skipped, per
 			// RFC 5389 §7.3.1. We require nothing but an address.
 		}
+	}
+	if mappedErr != nil {
+		return netip.AddrPort{}, false, mappedErr
 	}
 	if haveMapped {
 		return mapped, true, nil

@@ -126,9 +126,12 @@ func Material(prev, next Info) bool {
 	if abs(next.BatteryPercent-prev.BatteryPercent) >= BatteryChangeThreshold {
 		return true
 	}
-	d := int64(next.DiskFreeBytes) - int64(prev.DiskFreeBytes)
-	if d < 0 {
-		d = -d
+	// Unsigned distance, as bytesChanged does: a signed difference wraps once
+	// either figure reaches 2^63, and a jump from 0 to 2^63 would then negate to
+	// a still-negative value and read as "no change".
+	d := next.DiskFreeBytes - prev.DiskFreeBytes
+	if prev.DiskFreeBytes > next.DiskFreeBytes {
+		d = prev.DiskFreeBytes - next.DiskFreeBytes
 	}
 	return d >= DiskChangeThreshold
 }

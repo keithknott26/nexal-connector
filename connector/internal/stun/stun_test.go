@@ -984,3 +984,45 @@ func TestRequestTransactionIDRejectsNonRequests(t *testing.T) {
 		}
 	}
 }
+
+// A reply naming no usable reflexive address is malformed in both encodings,
+// so a broken server cannot make the host look reachable at 0.0.0.0, and two
+// such servers cannot agree their way into "endpoint-independent".
+func TestParseRejectsUnusableReflexiveAddress(t *testing.T) {
+	_, txid, err := NewBindingRequest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{
+		"0.0.0.0:4242",
+		"[::]:4242",
+		"[::ffff:0.0.0.0]:4242",
+		"224.0.0.1:4242",
+		"[ff02::1]:4242",
+		"203.0.113.9:0",
+	} {
+		for _, xor := range []bool{true, false} {
+			msg := EncodeBindingSuccess(txid, netip.MustParseAddrPort(bad), xor)
+			if got, _, err := Parse(msg, txid); !errors.Is(err, ErrMalformed) {
+				t.Errorf("%s (xor=%v): Parse = %v, %v; want ErrMalformed", bad, xor, got, err)
+			}
+		}
+	}
+
+	c := &Client{
+		Servers: []string{"a.example:3478", "b.example:3478"},
+		NewExchanger: func() (Exchanger, error) {
+			return &fakeExchanger{respond: respondWith(map[string]netip.AddrPort{
+				"a.example:3478": netip.MustParseAddrPort("0.0.0.0:4242"),
+				"b.example:3478": netip.MustParseAddrPort("0.0.0.0:4242"),
+			}, true)}, nil
+		},
+	}
+	res, err := c.Observe(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Reachable || res.Mapping != MappingUnknown {
+		t.Fatalf("zero-address answers: Reachable=%v Mapping=%v, want false/unknown", res.Reachable, res.Mapping)
+	}
+}

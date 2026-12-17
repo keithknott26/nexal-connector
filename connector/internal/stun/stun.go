@@ -606,7 +606,13 @@ func decodeAddress(value []byte, txid TransactionID, xor bool) (netip.AddrPort, 
 	default:
 		return netip.AddrPort{}, ErrMalformed
 	}
-	if !addr.IsValid() || port == 0 {
+	// A reflexive address is the unicast source our request arrived from, so a
+	// zero port, the unspecified address or a multicast group can only be a
+	// broken or lying server. Accepting one would report the host Reachable at
+	// a meaningless address, and two servers both answering 0.0.0.0 would agree
+	// with each other and be classified endpoint-independent from no evidence.
+	// The check unmaps first so ::ffff:0.0.0.0 is the IPv4 address it carries.
+	if u := addr.Unmap(); !u.IsValid() || u.IsUnspecified() || u.IsMulticast() || port == 0 {
 		return netip.AddrPort{}, ErrMalformed
 	}
 	return netip.AddrPortFrom(addr, port), nil

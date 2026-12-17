@@ -28,7 +28,11 @@ func main() {
 		os.Exit(2)
 	}
 	scanner := bufio.NewScanner(os.Stdin)
-	scanner.Buffer(make([]byte, 4096), cybersecurity.MaxEVEBytes+1)
+	// Room for a full-size event plus its line ending: "\n" alone, or "\r\n" from a
+	// capture written on Windows. With only +1, a CRLF line holding a maximal event
+	// was refused as over the limit while the same event with a bare LF was accepted.
+	// A longer line still reaches NormalizeEVE, which refuses anything over the limit.
+	scanner.Buffer(make([]byte, 4096), cybersecurity.MaxEVEBytes+2)
 	out := json.NewEncoder(os.Stdout)
 	var offset uint64
 	for scanner.Scan() {

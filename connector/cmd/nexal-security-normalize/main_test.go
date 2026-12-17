@@ -81,6 +81,16 @@ func TestCLI(t *testing.T) {
 			t.Fatalf("exit %d stderr %q", code, errOut)
 		}
 	})
+	t.Run("maximal event with a CRLF line ending is accepted", func(t *testing.T) {
+		// Same size limit as a bare-LF line: the "\r" belongs to the line ending, not the event.
+		full := alert + strings.Repeat(" ", cybersecurity.MaxEVEBytes-len(alert))
+		for _, ending := range []string{"\n", "\r\n"} {
+			out, errOut, code := run(t, bin, full+ending, flags...)
+			if code != 0 || !strings.Contains(out, "suricata_2001") {
+				t.Fatalf("ending %q: exit %d stdout %q stderr %q", ending, code, out, errOut)
+			}
+		}
+	})
 	t.Run("empty input succeeds with no output", func(t *testing.T) {
 		out, errOut, code := run(t, bin, "", flags...)
 		if code != 0 || out != "" || errOut != "" {

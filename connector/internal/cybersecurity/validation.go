@@ -120,20 +120,20 @@ func validationHandler(ctx context.Context, r ValidationRun, authorized func(con
 	handler := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
-		if used || req.Method != "POST" || req.URL.RequestURI() != "/validation/"+r.ID || req.ContentLength != 0 || subtle.ConstantTimeCompare([]byte(req.Header.Get("Authorization")), []byte("Bearer "+r.Nonce)) != 1 {
-			http.Error(w, "not found", 404)
+		if used || req.Method != http.MethodPost || req.URL.RequestURI() != "/validation/"+r.ID || req.ContentLength != 0 || subtle.ConstantTimeCompare([]byte(req.Header.Get("Authorization")), []byte("Bearer "+r.Nonce)) != 1 {
+			http.Error(w, "not found", http.StatusNotFound)
 			return
 		}
 		if ctx.Err() != nil || !authorized(ctx) {
-			http.Error(w, "expired", 410)
+			http.Error(w, "expired", http.StatusGone)
 			return
 		}
 		used = true
 		err := report(ctx, validationEvent(r))
 		if err != nil {
-			http.Error(w, "evidence unavailable", 503)
+			http.Error(w, "evidence unavailable", http.StatusServiceUnavailable)
 		} else {
-			w.WriteHeader(204)
+			w.WriteHeader(http.StatusNoContent)
 		}
 		result <- err
 	})

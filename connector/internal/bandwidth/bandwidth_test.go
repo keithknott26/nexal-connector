@@ -13,17 +13,10 @@ func TestServerAndMeasure(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
+	// Start always binds the fixed bandwidth Port on the given address, so this
+	// exercises the real listener on loopback rather than an ephemeral port.
 	srv := NewServer()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Wrap: start serving on an already-open listener via the public Start path
-	// by using the loopback address.
-	ln.Close()
-
-	// Use Start with the loopback address on a random port.
-	err = srv.Start(ctx, "127.0.0.1")
+	err := srv.Start(ctx, "127.0.0.1")
 	if err != nil {
 		// Port 41820 may be in use; skip rather than fail.
 		t.Skipf("cannot start bandwidth server on loopback: %v", err)

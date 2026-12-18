@@ -81,6 +81,17 @@ provider supplies runtime evidence.
   coordinator lists its fingerprint.
 - `nexal pause` persists paused state and cancels active work; requires the running API.
 - `nexal resume` persists resumed state; requires the running API.
+- `nexal cancel` cancels active work and fences any pull already in flight, so a
+  job obtained before the cancel cannot start; requires the running API. It does
+  not pause the host: new work is admitted again only after fresh telemetry.
+- `nexal share-while-active on|off` persists the owner's standing choice to take
+  work even while they are using this Mac; requires the running API. Only the
+  "owner is active" gate is lifted — memory, disk, battery and thermal limits
+  still apply, and a paused host stays paused. It is on by default: a config
+  written before the setting existed loads as on, and the value is always saved
+  explicitly so `off` sticks. Turning it off cancels work admitted under it;
+  either change is reported to the coordinator at once rather than at the next
+  heartbeat. Prints the running agent's status snapshot, like `pause`/`resume`.
 - `nexal accept-jobs` asks the running development connector to accept explicitly
   private, zero-cost jobs for ten minutes even while the owner is active.
   It enables development pull in that process without starting another daemon.

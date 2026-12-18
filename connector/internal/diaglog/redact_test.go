@@ -14,6 +14,8 @@ func TestRedactSecrets(t *testing.T) {
 		{"json basic auth", `{"Authorization":"Basic dXNlcjpwdw=="}`, `{"Authorization":"Basic [redacted]"}`},
 		{"url userinfo", "dial https://user:pw@host/x", "dial https://[redacted]@host/x"},
 		{"url userinfo with @ in password", "dial https://user:p@ss@host/x", "dial https://[redacted]@host/x"},
+		{"url token as username", "clone https://abc123tok@github.com/o/r", "clone https://[redacted]@github.com/o/r"},
+		{"url userinfo with empty password", "dial https://user:@host/x", "dial https://[redacted]@host/x"},
 		{"two urls", "a https://u:p@h/x b https://v:q@i/y", "a https://[redacted]@h/x b https://[redacted]@i/y"},
 		{"json secret", `{"api_key":"hunter2"}`, `{"api_key"` + `:"[redacted]"}`},
 		{"kv password", "password=hunter2 next", `password="[redacted]" next`},

@@ -51,7 +51,10 @@ var (
 	// it: an unencoded '@' in a pasted password ("://u:p@ss@host") would
 	// otherwise end the match early and leave the rest of the password ("ss")
 	// in the bundle. Greedy over-reach into a later '@' only over-redacts.
-	urlUserinfo = regexp.MustCompile(`://[^/\s:@"]+:[^/\s"]+@`)
+	// The password half is optional: a token passed as the bare username
+	// ("https://<token>@github.com", the shape git remotes and many APIs use)
+	// is a credential too, and a short one is too brief for longRun to catch.
+	urlUserinfo = regexp.MustCompile(`://[^/\s:@"]+(?::[^/\s"]*)?@`)
 	// A key whose name says it holds a secret, in JSON ("key":"v") or k=v form.
 	// The quotes may be backslash-escaped (\"key\":\"v\"): that is how a JSON
 	// body looks once slog has written it as a string attribute, which is the

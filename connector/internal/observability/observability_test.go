@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"go.opentelemetry.io/otel"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -512,5 +513,34 @@ func TestThreatScanCollapsesUnknownOutcomes(t *testing.T) {
 		if got[outcome] != want {
 			t.Fatalf("outcome %q counted %d times, want %d (all: %v)", outcome, got[outcome], want, got)
 		}
+	}
+}
+
+// Cleartext is allowed only to loopback, and loopback has three spellings the
+// check names explicitly. The existing acceptance test reaches only 127.0.0.1
+// (httptest's address), so a regression that dropped the IPv6 literal or the
+// hostname form -- e.g. comparing u.Host, which keeps the port and brackets,
+// instead of u.Hostname() -- would refuse a local collector with no test failing.
+// Start does not dial while building exporters, so no collector needs to listen.
+func TestStartAcceptsEveryLoopbackSpellingOverCleartext(t *testing.T) {
+	prevTraces, prevMeters := otel.GetTracerProvider(), otel.GetMeterProvider()
+	defer func() { otel.SetTracerProvider(prevTraces); otel.SetMeterProvider(prevMeters) }()
+	for _, endpoint := range []string{
+		"http://127.0.0.1:4318",
+		"http://localhost:4318",
+		"http://[::1]:4318",
+		"http://[::1]",
+	} {
+		t.Run(endpoint, func(t *testing.T) {
+			t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", endpoint)
+			shutdown, err := Start(context.Background())
+			if err != nil || shutdown == nil {
+				t.Fatalf("Start(%q) refused a loopback collector: %v", endpoint, err)
+			}
+			// Nothing listens, so the final flush may fail; only setup is under test.
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_ = shutdown(ctx)
+		})
 	}
 }

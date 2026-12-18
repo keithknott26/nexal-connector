@@ -10,18 +10,20 @@
 //	{"v":1,"type":"host.removed","hostId":"...","at":"..."}
 //	{"v":1,"type":"wake.request","requestId":"...","targetHostId":"...","macs":[...],"at":"..."}
 //	{"v":1,"type":"host.info","hostId":"...","info":{...},"at":"..."}
+//	{"v":1,"type":"bandwidth.request","requestId":"...","requesterHostId":"..."}
+//	{"v":1,"type":"selftest.request","targetHostId":"..."}
+//	{"v":1,"type":"status.request"}
 //
-// and the snapshot may carry "info":{"<hostId>":{...}} for hosts online now.
+// and the snapshot may carry "infos":{"<hostId>":{...}} for hosts online now,
+// plus the text "pong" answering our "ping" every PingInterval, and close code
+// 4001 when this host has been removed (4002, "superseded by a newer connection
+// from this host", is an ordinary disconnect: back off and reconnect).
 //
 // HOST DETAILS ride this same socket in the other direction: after each
 // snapshot this Mac sends {"v":1,"type":"host.info","info":{...}} (OS, chip,
 // cores, memory, disk, thermal state, tunnel address), then re-checks every
 // InfoCheckInterval and sends again only when something changed materially
 // (sysinfo.Material). No extra HTTP request, no polling, no database write.
-//
-// plus the text "pong" answering our "ping" every PingInterval, and close code
-// 4001 when this host has been removed (4002, "superseded by a newer connection
-// from this host", is an ordinary disconnect: back off and reconnect).
 //
 // WHAT THIS VIEW IS AND IS NOT. The online set is the coordinator's opinion of
 // who holds a live connection. It is display and routing input only: it

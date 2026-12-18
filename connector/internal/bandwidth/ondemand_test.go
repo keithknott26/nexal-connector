@@ -303,25 +303,6 @@ func TestSchedulesAreStaggered(t *testing.T) {
 	}
 }
 
-// waitPortFree blocks until the fixed bandwidth port can be bound, so a test does not race the
-// asynchronous teardown of a previous test's listener.
-func waitPortFree(t *testing.T, within time.Duration) {
-	t.Helper()
-	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(Port))
-	deadline := time.Now().Add(within)
-	for {
-		ln, err := net.Listen("tcp", addr)
-		if err == nil {
-			ln.Close()
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("port %d still in use: %v", Port, err)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-}
-
 func waitClosed(t *testing.T, srv *Server, within time.Duration) {
 	t.Helper()
 	deadline := time.Now().Add(within)

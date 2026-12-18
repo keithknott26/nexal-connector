@@ -434,15 +434,18 @@ def cmd_status(_args):
         if not os.path.isfile(lproj(t, "en")):
             print(f"{name}: no en.lproj")
             continue
-        total = len(read_strings(lproj(t, "en")))
+        en = {k for k, _, _ in read_strings(lproj(t, "en"))}
+        total = len(en)
         print(f"{name}: {total} strings")
         for code in langs:
             path = lproj(t, code)
             if not os.path.isfile(path):
                 print(f"  {code:8} {langs[code]['name']:22} not started")
                 continue
-            todo = sum(1 for _, _, c in read_strings(path) if c == TODO)
-            done = total - todo
+            # Count the English keys this language actually translates. "total minus
+            # TODO entries" reported an unsynced file (keys missing, not yet marked
+            # TODO) as finished, and let obsolete keys inflate or deflate the figure.
+            done = len({k for k, _, c in read_strings(path) if k in en and c != TODO})
             print(f"  {code:8} {langs[code]['name']:22} {done}/{total} ({100 * done // max(total, 1)}%)")
     return 0
 

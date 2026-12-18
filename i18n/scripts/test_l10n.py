@@ -154,5 +154,27 @@ class CheckTests(unittest.TestCase):
             self.assertTrue(any("TODO-TRANSLATE" in x for x in w))
 
 
+class StatusTests(unittest.TestCase):
+    def test_unsynced_and_obsolete_keys_do_not_count_as_translated(self):
+        # es is missing "B" (never synced) and carries an obsolete "Old" key. Progress
+        # used to be total minus TODO entries, which reported this file as 3/3 (100%).
+        with tempfile.TemporaryDirectory() as d:
+            for code, entries in (("en", [("A", "A", ""), ("B", "B", ""), ("C", "C", "")]),
+                                  ("es", [("A", "Á", ""), ("C", "C", l10n.TODO), ("Old", "Viejo", "")])):
+                l10n.write_strings(os.path.join(d, f"{code}.lproj", "Localizable.strings"), entries)
+            t = {"strings": d, "sources": [], "plist": None}
+            out = io.StringIO()
+            orig_targets, orig_langs = l10n.load_targets, l10n.load_languages
+            l10n.load_targets = lambda: {"t": t}
+            l10n.load_languages = lambda: [{"code": "es", "name": "Spanish"}]
+            try:
+                with contextlib.redirect_stdout(out):
+                    self.assertEqual(l10n.cmd_status(None), 0)
+            finally:
+                l10n.load_targets, l10n.load_languages = orig_targets, orig_langs
+            self.assertIn("t: 3 strings", out.getvalue())
+            self.assertIn("1/3 (33%)", out.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

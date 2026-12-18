@@ -52,7 +52,7 @@ func Start(ctx context.Context) (func(context.Context) error, error) {
 	// '?' or '#' (which leaves RawQuery and Fragment empty) would still turn
 	// "/v1/traces" into a query or fragment and export to the collector's root.
 	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || strings.ContainsAny(endpoint, "?#") ||
-		(u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost" || u.Hostname() == "::1"))) {
+		(u.Scheme != "https" && !(u.Scheme == "http" && isLoopbackHost(u.Hostname()))) {
 		return nil, errors.New("invalid telemetry collector endpoint")
 	}
 	client := &http.Client{Timeout: 3 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("telemetry redirect denied") }}
@@ -79,6 +79,14 @@ func Start(ctx context.Context) (func(context.Context) error, error) {
 	// Exporter errors can contain endpoint/header details. Do not print raw errors.
 	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(error) {}))
 	return func(ctx context.Context) error { return errors.Join(metrics.Shutdown(ctx), traces.Shutdown(ctx)) }, nil
+}
+
+// isLoopbackHost reports whether a collector host may receive cleartext OTLP.
+// DNS names are case-insensitive, so "LocalHost" is the same loopback name as
+// "localhost"; refusing it would turn a valid local collector into an opaque
+// "invalid telemetry collector endpoint" error.
+func isLoopbackHost(host string) bool {
+	return host == "127.0.0.1" || host == "::1" || strings.EqualFold(host, "localhost")
 }
 
 // Operation intentionally captures only an allowlisted API family, never a path parameter.

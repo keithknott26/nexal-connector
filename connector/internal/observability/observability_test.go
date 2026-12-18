@@ -528,6 +528,7 @@ func TestStartAcceptsEveryLoopbackSpellingOverCleartext(t *testing.T) {
 	for _, endpoint := range []string{
 		"http://127.0.0.1:4318",
 		"http://localhost:4318",
+		"http://LocalHost:4318", // hostnames are case-insensitive
 		"http://[::1]:4318",
 		"http://[::1]",
 	} {

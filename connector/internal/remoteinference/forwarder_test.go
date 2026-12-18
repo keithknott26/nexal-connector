@@ -102,3 +102,45 @@ func TestForwarderEndpointsOrder(t *testing.T) {
 		t.Fatalf("got %s", got)
 	}
 }
+
+func TestForwarderSendsNoForwardedHeadersUpstream(t *testing.T) {
+	var got http.Header
+	var host string
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got, host = r.Header.Clone(), r.Host
+		_, _ = io.WriteString(w, "ok "+r.URL.RequestURI())
+	}))
+	defer up.Close()
+	addr := freeAddr(t)
+	f, err := NewForwarder(addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	upHost := strings.TrimPrefix(up.URL, "http://")
+	f.SetUpstream(upHost, "")
+	req, err := http.NewRequest(http.MethodGet, "http://"+addr+"/v1/x?a=1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("X-Forwarded-For", "203.0.113.9")
+	req.Header.Set("X-Forwarded-Host", "evil.example")
+	req.Header.Set("X-Forwarded-Proto", "https")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || string(b) != "ok /v1/x?a=1" {
+		t.Fatal(resp.StatusCode, string(b))
+	}
+	if host != upHost {
+		t.Fatalf("upstream Host = %q, want %q", host, upHost)
+	}
+	for _, h := range []string{"X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto"} {
+		if v := got.Get(h); v != "" {
+			t.Fatalf("upstream saw %s: %q", h, v)
+		}
+	}
+}

@@ -160,7 +160,13 @@ func (f *Forwarder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 	rp := &httputil.ReverseProxy{
-		Director:      func(q *http.Request) { q.URL.Scheme, q.URL.Host = "http", up; q.Host = up },
+		// Rewrite, not the deprecated Director: it also drops any X-Forwarded-*
+		// headers the caller sent and adds none, so the model server never sees
+		// a client-chosen or peer address it has no use for.
+		Rewrite: func(pr *httputil.ProxyRequest) {
+			pr.Out.URL.Scheme, pr.Out.URL.Host = "http", up
+			pr.Out.Host = up
+		},
 		FlushInterval: -1, // stream tokens as they arrive
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
 			fail(w, http.StatusBadGateway, "The model stopped answering. If the pool lost a Mac it is restarting on the remaining Macs; try again in a minute.")

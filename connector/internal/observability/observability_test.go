@@ -348,7 +348,7 @@ func TestTransportMarksFailuresAndNormalizesMethod(t *testing.T) {
 		if attr.Key == "http.request.method" && attr.Value.AsString() != "OTHER" {
 			t.Fatalf("method not normalized: %s", attr.Value.AsString())
 		}
-		if strings.Contains(attr.Value.Emit(), "secret") {
+		if strings.Contains(attr.Value.String(), "secret") {
 			t.Fatal("path parameter leaked")
 		}
 	}

@@ -100,6 +100,16 @@ provider supplies runtime evidence.
   or restart clears it. Production rejects the command.
   Requires matching preview v2 coordinator and migration 0005.
 - `nexal policy` reads the running agent's effective resource limits.
+- `nexal peers-view` reads the running agent's live view of the other Macs
+  (`GET /v1/peers`); requires the running API. It is named apart from
+  `nexal peers`, which manages invitations and enrollment. Each row's
+  `reachability` is `same-network` (an advertised address is dialable from this
+  host, so `address`/`port` are set), `no-route` (known and authorized, but
+  nothing it advertised is reachable from here; `address` is empty on purpose) or
+  `unknown` (nothing advertised yet). No row ever carries the coordinator's
+  observed WAN address, which is the peer's NAT router, not the peer.
+  `remoteAccessAvailable` is always false in this build: no private route between
+  Macs on different networks exists.
 - `nexal set-policy --memory-limit-mib 128 --reserve-memory-mib 512 --idle-seconds 600`
   requires all three settings explicitly.
   `--min-free-disk-mib N` sets the §36.4 disk reserve (1024–1048576 MiB). It is
@@ -278,7 +288,8 @@ not duplicate credential storage or implement a second resource scheduler.
 
 Local API: authenticated `GET /v1/status`, `POST /v1/pause`,
 `POST /v1/resume`, `POST /v1/accept-jobs`, `POST /v1/cancel`,
-`GET /v1/policy` and `PUT /v1/policy`.
+`POST /v1/share-while-active-on`, `POST /v1/share-while-active-off`,
+`GET /v1/peers`, `GET /v1/policy` and `PUT /v1/policy`.
 Use `Authorization: Bearer <admin secret>`.
 The policy response and PUT request have these three required integer fields:
 `{memoryLimitBytes,reserveMemoryBytes,idleSeconds}`, plus the optional upload

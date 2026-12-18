@@ -365,6 +365,37 @@ func TestDoctorReportsStaticPeerCountWithoutAddresses(t *testing.T) {
 	}
 }
 
+// TestDoctorStaticPeersCheckFollowsConfigurationValidity covers the two
+// static_peers paths the count test does not: a valid configuration with no
+// static peers must explain that mDNS cannot cross a VLAN, and an invalid
+// configuration must not report static peers at all, because its peer list was
+// never validated against the private-IP endpoint rule.
+func TestDoctorStaticPeersCheckFollowsConfigurationValidity(t *testing.T) {
+	report := inspect(context.Background(), "ignored", false, false, natDeps(validConfig(), stun.Result{}, nil))
+	if status(t, report, "static_peers") != "not_checked" {
+		t.Fatal("no configured static peer must be not_checked, never pass")
+	}
+	for _, check := range report.Checks {
+		if check.ID == "static_peers" && !strings.Contains(check.Message, "mDNS") {
+			t.Fatalf("the empty static-peer message must explain the mDNS limit: %q", check.Message)
+		}
+	}
+
+	invalid := validConfig()
+	invalid.MarketplaceEnabled = true
+	invalid.StaticPeers = []config.StaticPeer{{Endpoint: "https://10.20.0.5:8443",
+		Fingerprint: "aa11223344556677889900112233445566778899001122334455667788990011"}}
+	report = inspect(context.Background(), "ignored", false, false, natDeps(invalid, stun.Result{}, nil))
+	if status(t, report, "configuration") != "blocked" {
+		t.Fatal("the unsafe configuration fixture must be rejected")
+	}
+	for _, check := range report.Checks {
+		if check.ID == "static_peers" {
+			t.Fatalf("an invalid configuration must not report static peers: %+v", check)
+		}
+	}
+}
+
 func TestDoctorTreatsTelemetryFromAnExpiredProbeAsUntrustworthy(t *testing.T) {
 	good := agent.Telemetry{Known: true, TotalMemoryBytes: 24 << 30, AvailableMemoryBytes: 8 << 30, IdleSeconds: 300}
 	ctx, cancel := context.WithCancel(context.Background())

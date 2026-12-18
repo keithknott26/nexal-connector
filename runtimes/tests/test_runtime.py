@@ -292,6 +292,24 @@ class SecurityTests(LocalFixture):
         with self.assertRaises(Rejected):
             self.verify()
 
+    def test_metadata_is_parsed_from_the_bytes_that_were_hashed(self):
+        # A config.json replaced after its digest was checked must not be the
+        # one that gets validated. Patching read_regular stands in for that
+        # swap: the pinned file stays on disk, and the read that feeds the
+        # parser returns different content, which must fail the pin.
+        from nexal_mlx import security
+        real = security.read_regular
+        swapped = b'{"model_type":"llama","auto_map":{}}'
+
+        def read(path, limit, **kwargs):
+            if Path(path).name == "config.json":
+                return swapped
+            return real(path, limit, **kwargs)
+
+        with patch.object(security, "read_regular", read):
+            with self.assertRaisesRegex(Rejected, "integrity check failed"):
+                self.verify()
+
     def test_world_writable_model_refused(self):
         (self.model / "config.json").chmod(0o666)
         with self.assertRaises(Rejected):

@@ -191,22 +191,15 @@ def verify_model(directory: str, expected_manifest_sha256: str) -> dict:
         path = root / name
         if path.is_symlink() or not path.is_file():
             raise Rejected("model files must be regular files, not links")
-        # Stream weights instead of loading a multi-GB weight file into Python.
-        # O_NONBLOCK as in read_regular: a FIFO swapped in after the is_file()
-        # check would otherwise block this open until a writer appeared, rather
-        # than reach the S_ISREG check below. It changes nothing for files.
-        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | os.O_NONBLOCK)
-        with os.fdopen(fd, "rb") as stream:
-            info = os.fstat(stream.fileno())
-            if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o022:
-                raise Rejected("unsafe model file permissions")
-            hasher = hashlib.sha256()
-            while chunk := stream.read(1024 * 1024):
-                hasher.update(chunk)
-            if hasher.hexdigest() != expected:
-                raise Rejected("model file integrity check failed")
         if name.endswith(".json") and name != "tokenizer.json":
-            metadata = strict_json(read_regular(path, MAX_JSON))
+            # Metadata is read ONCE and the same bytes are both hashed and
+            # parsed. Hashing through one open and parsing through a second
+            # let a file replaced in between pass the pin with one content and
+            # be validated with another.
+            data = read_regular(path, MAX_JSON)
+            if digest(data) != expected:
+                raise Rejected("model file integrity check failed")
+            metadata = strict_json(data)
             check_metadata(metadata)
             if name == "config.json":
                 validate_config(manifest["model_type"], metadata)
@@ -221,6 +214,22 @@ def verify_model(directory: str, expected_manifest_sha256: str) -> dict:
                     for target in weight_map.values()
                 ):
                     raise Rejected("weight index references an unpinned file")
+        else:
+            # Stream weights instead of loading a multi-GB weight file into
+            # Python. O_NONBLOCK as in read_regular: a FIFO swapped in after the
+            # is_file() check would otherwise block this open until a writer
+            # appeared, rather than reach the S_ISREG check below. It changes
+            # nothing for files.
+            fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | os.O_NONBLOCK)
+            with os.fdopen(fd, "rb") as stream:
+                info = os.fstat(stream.fileno())
+                if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o022:
+                    raise Rejected("unsafe model file permissions")
+                hasher = hashlib.sha256()
+                while chunk := stream.read(1024 * 1024):
+                    hasher.update(chunk)
+                if hasher.hexdigest() != expected:
+                    raise Rejected("model file integrity check failed")
     memory = manifest["memory"]
     if not isinstance(memory, dict):
         raise Rejected("memory estimates required")

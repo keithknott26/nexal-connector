@@ -50,9 +50,16 @@ func run() error {
 	if cfg.Token == "" || !client.ValidID(cfg.HostID) {
 		return fmt.Errorf("invalid lab enrollment")
 	}
+	// The URL is checked on its own so a malformed token is reported as the
+	// enrollment problem it is: client.New refuses both, and blaming the
+	// coordinator for a token with a space or line break sent the operator to
+	// the wrong field. Neither message echoes the value.
+	if config.ValidateURL(cfg.Coordinator, false) != nil {
+		return fmt.Errorf("invalid coordinator")
+	}
 	api, err := client.New(cfg.Coordinator, cfg.Token, false)
 	if err != nil {
-		return fmt.Errorf("invalid coordinator")
+		return fmt.Errorf("invalid lab enrollment")
 	}
 	directory, err := os.MkdirTemp("", "nexal-validation-lab-")
 	if err != nil {

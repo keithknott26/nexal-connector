@@ -59,7 +59,26 @@ func TestRunRejectsSymlinkConfig(t *testing.T) {
 func TestRunRejectsInvalidCoordinator(t *testing.T) {
 	wantErr(t, runWith(t, writeCfg(t, `{"coordinator":"http://example.invalid","hostId":"host-1","token":"t"}`, 0o600)), "invalid coordinator")
 	wantErr(t, runWith(t, writeCfg(t, `{"coordinator":"","hostId":"host-1","token":"t"}`, 0o600)), "invalid coordinator")
-	wantErr(t, runWith(t, writeCfg(t, `{"coordinator":"https://example.invalid","hostId":"host-1","token":"bad token"}`, 0o600)), "invalid coordinator")
+}
+
+// A token the client refuses (whitespace, control or non-ASCII characters, or
+// over 4096 bytes) is an enrollment problem, not a coordinator one, and the
+// message never echoes the token.
+func TestRunReportsMalformedTokenAsInvalidEnrollment(t *testing.T) {
+	for name, token := range map[string]string{
+		"space":     `bad token`,
+		"newline":   `bad\ntoken`,
+		"non-ascii": `tök`,
+		"oversized": strings.Repeat("t", 4097),
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := runWith(t, writeCfg(t, `{"coordinator":"https://example.invalid","hostId":"host-1","token":"`+token+`"}`, 0o600))
+			wantErr(t, err, "invalid lab enrollment")
+			if strings.Contains(err.Error(), "tok") {
+				t.Fatalf("error echoes the token: %v", err)
+			}
+		})
+	}
 }
 
 func TestRunReportsIncompleteValidationWhenCoordinatorUnreachable(t *testing.T) {

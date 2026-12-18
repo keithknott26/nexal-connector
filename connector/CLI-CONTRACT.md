@@ -153,6 +153,21 @@ provider supplies runtime evidence.
   permits the peer port between the subnets — a silent deny there looks exactly
   like a discovery failure. Alternative to static peers: enable mDNS
   reflection/repeating on the switch (UniFi, Cisco). See `TRANSPORT-NAT-DESIGN.md`.
+- `nexal identity [--fingerprint-only]` prints this host's peer fingerprint (the
+  64-hex value the OTHER machine passes to `static-peers add --fingerprint`),
+  generating the peer key on first run. Output is
+  `{"deviceFingerprint","created","peerPort","privateKey","nextStep","authorization"}`;
+  `created` is true only when a new key was minted, i.e. the value must be carried
+  to the other machine. `--fingerprint-only` prints just the fingerprint as a JSON
+  string. The private key is never printed; `privateKey` is a fixed sentence saying
+  where it lives. The command takes the configuration lock before reading and
+  records the fingerprint as `discovery.deviceFingerprint` only when none is
+  recorded yet. A recorded fingerprint is the witness that an identity exists: if
+  the stored key is missing or disagrees with it, the command fails rather than
+  minting a new key, so an unavailable secrets store can never silently rotate the
+  identity peers have pinned. Rotation is not exposed; recovering from a genuinely
+  lost key means clearing the recorded fingerprint first. A fingerprint identifies
+  a device; it does not authorize it.
 - `nexal pair --role receiver|donor` mints a short-lived phone pairing, renders it
   as a QR code, and then polls the coordinator until it is scanned, cancelled or
   expired, printing each status transition. `--cancel <pairingId>` cancels one;

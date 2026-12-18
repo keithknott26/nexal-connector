@@ -352,7 +352,16 @@ func TestProtocolViolations(t *testing.T) {
 		"orphan continuation": {func(p *peer) { p.frame(true, opContinuation, []byte("x")) }, ErrProtocol},
 		"fragmented control":  {func(p *peer) { p.frame(false, opPing, []byte("x")) }, ErrProtocol},
 		"unknown opcode":      {func(p *peer) { p.frame(true, 0x3, []byte("x")) }, ErrProtocol},
-		"bad close code":      {func(p *peer) { p.frame(true, opClose, []byte{0x03, 0xED}) }, ErrProtocol}, // 1005 on the wire
+		// 0xB..0xF are reserved CONTROL opcodes: they pass the control-frame
+		// size/FIN checks in readFrame and must still be refused by opcode.
+		"reserved control opcode": {func(p *peer) { p.frame(true, 0xB, []byte("x")) }, ErrProtocol},
+		// UTF-8 is checked on the reassembled message, so an invalid byte in a
+		// later fragment is caught even though the first fragment was clean.
+		"invalid utf8 in a continuation": {func(p *peer) {
+			p.frame(false, opText, []byte("ok"))
+			p.frame(true, opContinuation, []byte{0xff})
+		}, ErrProtocol},
+		"bad close code": {func(p *peer) { p.frame(true, opClose, []byte{0x03, 0xED}) }, ErrProtocol}, // 1005 on the wire
 		"non-minimal 16-bit length": {func(p *peer) {
 			_, _ = p.rw.Write(append([]byte{0x81, 126, 0, 5}, "hello"...))
 			_ = p.rw.Flush()
@@ -575,6 +584,28 @@ func TestUnsolicitedPongIsDiscardedMidFragment(t *testing.T) {
 	mt, msg, err := c.ReadMessage()
 	if err != nil || mt != TextMessage || string(msg) != "hello" {
 		t.Fatalf("got (%v, %q, %v), want (text, \"hello\", nil)", mt, msg, err)
+	}
+}
+
+// §5.6 / §8.1: a text message is UTF-8 as a whole, not per frame, so a
+// multi-byte character split across two fragments must be reassembled and
+// accepted rather than refused because the first fragment ends mid-sequence.
+func TestUTF8CharacterSplitAcrossFragmentsIsAccepted(t *testing.T) {
+	srv := httptest.NewServer(upgradeHandler(t, serverOpts{}, func(p *peer) {
+		p.frame(false, opText, []byte{'c', 'a', 'f', 0xC3}) // "caf" + first byte of "é"
+		p.frame(true, opContinuation, []byte{0xA9})         // second byte of "é"
+		_, _, _ = p.read()                                  // the client's close frame
+	}))
+	defer srv.Close()
+	c, err := dialPlain(t, srv, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	_ = c.SetReadDeadline(time.Now().Add(3 * time.Second))
+	mt, msg, err := c.ReadMessage()
+	if err != nil || mt != TextMessage || string(msg) != "café" {
+		t.Fatalf("got (%v, %q, %v), want (text, \"café\", nil)", mt, msg, err)
 	}
 }
 

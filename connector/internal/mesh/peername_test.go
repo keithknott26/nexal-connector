@@ -125,3 +125,25 @@ func TestPlatformSerialEmptyValue(t *testing.T) {
 		}
 	}
 }
+
+func TestTrimLocalDomain(t *testing.T) {
+	for in, want := range map[string]string{
+		"Studio.local":       "Studio",
+		"Studio.local.":      "Studio",
+		"Studio.LOCAL":       "Studio",
+		"  Studio.local\n":   "Studio",
+		"Studio.":            "Studio",
+		"Studio":             "Studio",
+		"mac.example.com":    "mac.example.com",
+		"localhost":          "localhost",
+		".local":             ".local",
+		"Studio.localdomain": "Studio.localdomain",
+	} {
+		if got := trimLocalDomain(in); got != want {
+			t.Errorf("trimLocalDomain(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := PeerName("", trimLocalDomain("Keiths-Mac-mini.local.")); got != "Keiths-Mac-mini" {
+		t.Fatalf("PeerName from a rooted .local hostname = %q, want Keiths-Mac-mini", got)
+	}
+}

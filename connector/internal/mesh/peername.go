@@ -72,10 +72,23 @@ func LocalPeerName(ctx context.Context) string {
 	}
 	if host == "" {
 		if h, err := os.Hostname(); err == nil {
-			host = strings.TrimSuffix(strings.TrimSuffix(h, ".local"), ".")
+			host = trimLocalDomain(h)
 		}
 	}
 	return PeerName(serial, host)
+}
+
+// trimLocalDomain drops the mDNS ".local" domain from an os.Hostname result.
+// The fully qualified root dot is removed FIRST, so "Studio.local." yields
+// "Studio" rather than keeping ".local" and becoming "Studio-local" once
+// sanitized. The match is case-insensitive because DNS names are.
+func trimLocalDomain(h string) string {
+	h = strings.TrimSuffix(strings.TrimSpace(h), ".")
+	const local = ".local"
+	if len(h) > len(local) && strings.EqualFold(h[len(h)-len(local):], local) {
+		h = h[:len(h)-len(local)]
+	}
+	return h
 }
 
 // platformSerial extracts IOPlatformSerialNumber from `ioreg -rd1 -c

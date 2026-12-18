@@ -112,6 +112,13 @@ func (c *HTTPCoordinator) Report(ctx context.Context, reportID string, reported 
 	if len(reportID) < 8 || len(reportID) > 80 {
 		return Window{}, fmt.Errorf("report id must be 8..80 characters, got %d", len(reportID))
 	}
+	// The coordinator also restricts the alphabet to [A-Za-z0-9_-]; an id outside it
+	// would pass the length check above and still be refused with a 400 on every retry.
+	for i := 0; i < len(reportID); i++ {
+		if !reportIDByte(reportID[i]) {
+			return Window{}, fmt.Errorf("report id byte %d is outside [A-Za-z0-9_-]", i)
+		}
+	}
 	body, err := json.Marshal(struct {
 		ReportID string `json:"reportId"`
 		Bytes    uint64 `json:"bytes"`
@@ -170,4 +177,9 @@ func (c *HTTPCoordinator) call(ctx context.Context, method string, body []byte) 
 		window.WindowDays = WindowDays
 	}
 	return window, nil
+}
+
+// reportIDByte reports whether b is in the coordinator's report id alphabet [A-Za-z0-9_-].
+func reportIDByte(b byte) bool {
+	return b == '-' || b == '_' || (b >= '0' && b <= '9') || (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z')
 }

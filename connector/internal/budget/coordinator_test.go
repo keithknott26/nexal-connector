@@ -280,3 +280,27 @@ func TestHTTPCoordinatorDefaultsAMissingOrNonPositiveWindowLength(t *testing.T) 
 		}
 	}
 }
+
+// Ids of a valid length but outside the coordinator's [A-Za-z0-9_-] alphabet must also
+// fail locally: the length check alone let them through to a 400 on every retry.
+func TestHTTPCoordinatorReportRejectsOutOfAlphabetIDsLocally(t *testing.T) {
+	requests := 0
+	coordinator, _ := devCoordinator(t, func(w http.ResponseWriter, _ *http.Request) {
+		requests++
+		_, _ = w.Write([]byte(windowPayload))
+	})
+	for _, id := range []string{"report id 1", "report/id/1", "report.id.1", "report-idé1", "report-id\x001"} {
+		if _, err := coordinator.Report(context.Background(), id, 1); err == nil {
+			t.Fatalf("report id %q was accepted", id)
+		}
+	}
+	if requests != 0 {
+		t.Fatalf("rejected ids still reached the coordinator %d times", requests)
+	}
+	if _, err := coordinator.Report(context.Background(), "Report_ID-09az", 1); err != nil {
+		t.Fatalf("id using the whole alphabet was refused: %v", err)
+	}
+	if requests != 1 {
+		t.Fatalf("valid id produced %d requests, want 1", requests)
+	}
+}

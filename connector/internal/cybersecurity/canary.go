@@ -168,7 +168,11 @@ func (c Canary) Configure(enabled bool) error {
 			if err == nil {
 				err = f.Sync()
 			}
-			f.Close()
+			// A failed Close is a failed write, as in saveCanary: the baseline
+			// below must fingerprint a decoy that was fully written.
+			if closeErr := f.Close(); err == nil {
+				err = closeErr
+			}
 			if err != nil {
 				return err
 			}

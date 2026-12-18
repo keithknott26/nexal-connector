@@ -3,6 +3,7 @@ package mesh
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -53,7 +54,7 @@ func TestReconcileRejectsIncompletePlan(t *testing.T) {
 }
 
 func TestReconcileReportsMissingRuntime(t *testing.T) {
-	for _, runErr := range []error{os.ErrNotExist, errors.New("secure networking runtime is not installed")} {
+	for _, runErr := range []error{os.ErrNotExist, ErrRuntimeNotInstalled, fmt.Errorf("runner: %w", ErrRuntimeNotInstalled)} {
 		err := (Controller{Plans: &planFixture{}, Runner: &runnerFixture{err: runErr}}).Start(context.Background())
 		if err == nil || !strings.Contains(err.Error(), "runtime is not installed") {
 			t.Errorf("Start() with %v = %v, want not-installed message", runErr, err)

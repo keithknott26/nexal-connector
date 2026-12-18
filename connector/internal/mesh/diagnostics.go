@@ -126,7 +126,7 @@ func runtimeFailureReason(err error) string {
 		return "runtime status timed out"
 	case errors.As(err, &ee):
 		return fmt.Sprintf("runtime status exited %d", ee.ExitCode())
-	case errors.Is(err, exec.ErrNotFound):
+	case errors.Is(err, ErrRuntimeNotInstalled), errors.Is(err, exec.ErrNotFound):
 		return "runtime not installed"
 	}
 	return "runtime status failed: " + err.Error()

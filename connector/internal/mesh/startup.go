@@ -3,7 +3,6 @@ package mesh
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -76,6 +75,11 @@ func runtimeDetail(err error, credentialPath string) string {
 	return text
 }
 
+// ErrRuntimeNotInstalled reports that no trusted secure networking runtime
+// executable was found. It is a sentinel so callers classify a missing runtime
+// with errors.Is, even through wrapping, instead of comparing message text.
+var ErrRuntimeNotInstalled = errors.New("secure networking runtime is not installed")
+
 // trustedExecutable deliberately does not search the inherited PATH. The menu
 // app strips ambient developer paths, and accepting whichever binary appears
 // first would let an unrelated package replace the secure-networking boundary.
@@ -100,7 +104,7 @@ func trustedExecutable(name string) (string, error) {
 		}
 		return candidate, nil
 	}
-	return "", fmt.Errorf("secure networking runtime is not installed")
+	return "", ErrRuntimeNotInstalled
 }
 
 type StaticPlanStore struct{ Plan StartupPlan }
@@ -152,7 +156,7 @@ func (c Controller) reconcile(ctx context.Context) error {
 		if ctx.Err() == nil && errors.Is(startupCtx.Err(), context.DeadlineExceeded) {
 			return errors.New("secure networking service did not finish authentication; restart the neXal networking service and retry")
 		}
-		if errors.Is(err, os.ErrNotExist) || err.Error() == "secure networking runtime is not installed" {
+		if errors.Is(err, os.ErrNotExist) || errors.Is(err, ErrRuntimeNotInstalled) {
 			return errors.New("secure networking runtime is not installed; reinstall neXal-Connector 0.2.8 or later")
 		}
 		msg := "secure networking service rejected startup; verify its macOS system service is installed and running"

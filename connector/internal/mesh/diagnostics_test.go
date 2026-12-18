@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os/exec"
 	"strings"
@@ -20,6 +21,9 @@ func TestRuntimeFailureReason(t *testing.T) {
 		{context.DeadlineExceeded, "runtime status timed out"},
 		{exitErr, "runtime status exited 3"},
 		{exec.ErrNotFound, "runtime not installed"},
+		// trustedExecutable's own error for a missing runtime, bare and wrapped.
+		{ErrRuntimeNotInstalled, "runtime not installed"},
+		{fmt.Errorf("status: %w", ErrRuntimeNotInstalled), "runtime not installed"},
 		{errors.New("boom"), "runtime status failed: boom"},
 	}
 	for _, c := range cases {

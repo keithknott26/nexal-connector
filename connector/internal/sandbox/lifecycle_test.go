@@ -844,3 +844,45 @@ func TestDriveWritableDecisionMatrix(t *testing.T) {
 		}
 	}
 }
+
+func TestOnGonePersistentVMRestartsFromDisk(t *testing.T) {
+	hv := &fakeHyp{}
+	g := &fakeGuest{rep: GuestReply{Connected: true, MeshIP: "100.64.0.9"}}
+	m := newTestManager(t, hv, nil, g)
+	if err := os.MkdirAll(m.boxDir("pv"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(m.diskPath("pv"), []byte("disk"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	put(m, &record{ID: "pv", State: StateRunning, Kind: SandboxVM, Lifecycle: LifecyclePersistent,
+		Handle: Handle{Label: "stale"}, Boot: &BootInfo{Hostname: "h"}})
+	m.onGone(context.Background(), "pv")
+	m.wg.Wait()
+	r := snap(m, "pv")
+	if r.State != StateRunning || r.AwaitKey || r.MeshIP != "100.64.0.9" || r.Handle.Label != "l-pv" || r.busy {
+		t.Fatalf("persistent VM must come back running on its new handle: %+v", r)
+	}
+	if hv.starts != 1 || len(hv.killed) != 1 || hv.killed[0] != "stale" {
+		t.Fatalf("want one restart after unloading the stale job: starts=%d killed=%v", hv.starts, hv.killed)
+	}
+	if _, err := os.Stat(m.diskPath("pv")); err != nil {
+		t.Fatalf("a persistent disk must survive the restart: %v", err)
+	}
+}
+
+func TestOnGonePersistentVMWithoutDiskAsksForKey(t *testing.T) {
+	hv := &fakeHyp{}
+	m := newTestManager(t, hv, nil, &fakeGuest{})
+	put(m, &record{ID: "pv", State: StateRunning, Kind: SandboxVM, Lifecycle: LifecyclePersistent,
+		Handle: Handle{Label: "stale"}, Boot: &BootInfo{Hostname: "h"}})
+	m.onGone(context.Background(), "pv")
+	m.wg.Wait()
+	r := snap(m, "pv")
+	if !r.AwaitKey || r.busy {
+		t.Fatalf("a missing persistent disk must ask for a key and release the box: %+v", r)
+	}
+	if hv.starts != 0 {
+		t.Fatalf("no VM may start without its persistent disk: starts=%d", hv.starts)
+	}
+}

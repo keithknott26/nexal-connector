@@ -655,3 +655,41 @@ func TestScanOnOpenCleansTempRejectsStrangersAndEnforcesQuota(t *testing.T) {
 		t.Fatalf("stranger file: %v", err)
 	}
 }
+
+// EvictCache's guard paths: a malformed digest never reaches the filesystem,
+// evicting an absent object is a no-op that charges nothing, a real eviction
+// removes the file and its charge, and a closed store refuses with ErrClosed.
+func TestEvictCacheGuards(t *testing.T) {
+	s := testStore(t, 100, nil)
+	for _, digest := range []string{"", "../protected", strings.Repeat("z", 64)} {
+		if err := s.EvictCache(digest); !errors.Is(err, ErrUnsafePath) {
+			t.Fatalf("digest %q: %v, want ErrUnsafePath", digest, err)
+		}
+	}
+	if err := s.EvictCache(digestOf([]byte("absent"))); err != nil {
+		t.Fatalf("evicting a missing object: %v", err)
+	}
+	data := []byte("cached")
+	b, err := s.PutBytes(Cache, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.EvictCache(b.Digest); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(s.directory, "cache."+b.Digest)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("evicted blob still on disk: %v", err)
+	}
+	if used, _ := s.Usage(); used != 0 {
+		t.Fatalf("eviction left %d bytes charged", used)
+	}
+	if err := s.EvictCache(b.Digest); err != nil {
+		t.Fatalf("second eviction: %v", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.EvictCache(b.Digest); !errors.Is(err, ErrClosed) {
+		t.Fatalf("closed store: %v, want ErrClosed", err)
+	}
+}

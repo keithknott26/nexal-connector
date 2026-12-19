@@ -76,6 +76,10 @@ func (c Canary) ValidateLocal(ctx context.Context, r ValidationRun, report func(
 	return true, "completed", err
 }
 
+// listenValidation is net.Listen. Tests substitute a loopback listener because
+// no address in the mesh range (100.64.0.0/10) can be bound on a test host.
+var listenValidation = net.Listen
+
 // ServeValidation binds only the granted mesh IP for at most 90 seconds. A live
 // coordinator check is required before accepting the one-use canary nonce.
 func ServeValidation(ctx context.Context, r ValidationRun, authorized func(context.Context) bool, ready func(context.Context) error, report func(context.Context, Event) error) (bool, string, error) {
@@ -91,7 +95,7 @@ func ServeValidation(ctx context.Context, r ValidationRun, authorized func(conte
 	if r.Module != "network_canary" {
 		return false, "execution_failed", errors.New("not a network exercise")
 	}
-	listener, err := net.Listen("tcp", net.JoinHostPort(r.TargetIP, "48179"))
+	listener, err := listenValidation("tcp", net.JoinHostPort(r.TargetIP, "48179"))
 	if err != nil {
 		return false, "sensor_unavailable", err
 	}

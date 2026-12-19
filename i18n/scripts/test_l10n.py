@@ -87,6 +87,17 @@ class ExtractTests(unittest.TestCase):
         found = self.lit('Text("Say \\"hi\\"")\nText("""\nmulti\n""")')
         self.assertEqual(set(found), {'Say "hi"'})
 
+    def test_unicode_escapes_decoded_and_malformed_ones_skipped(self):
+        found = self.lit(
+            'Text("Caf\\u{E9} \\u{1F600} ok")\n'
+            '// Text("bad \\u{zz}")\n'
+            'Text("open \\u{41")\n'
+            'Text("huge \\u{110000}")\n'
+            'Text("half \\u{D800}")\n'
+            'Text("long \\u{000000041}")\n'
+            'Text("After")\n')
+        self.assertEqual(set(found), {"Caf\u00e9 \U0001F600 ok", "After"})
+
     def test_tests_and_thirdparty_dirs_skipped(self):
         with tempfile.TemporaryDirectory() as d:
             os.makedirs(os.path.join(d, "Tests"))

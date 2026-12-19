@@ -213,9 +213,16 @@ def parse_swift_literal(src, start):
                 i = j
                 continue
             if e == "u" and src[i + 1:i + 2] == "{":
-                close = src.find("}", i)
-                buf.append(chr(int(src[i + 2:close], 16)))
-                i = close + 1
+                # Extraction scans raw source, comments included, so the escape may be
+                # malformed. Swift allows 1-8 hex digits naming a Unicode scalar; anything
+                # else (no closing brace, non-hex, a surrogate, past U+10FFFF) skips the
+                # literal instead of crashing extract or reading past the closing quote.
+                m = re.match(r"\{([0-9A-Fa-f]{1,8})\}", src[i + 1:i + 11])
+                code = int(m.group(1), 16) if m else -1
+                if not (0 <= code <= 0x10FFFF) or 0xD800 <= code <= 0xDFFF:
+                    return None
+                buf.append(chr(code))
+                i += 1 + m.end()
                 continue
             buf.append({"n": "\n", "t": "\t", "r": "\r", '"': '"', "\\": "\\", "'": "'", "0": "\0"}.get(e, e))
             i += 1

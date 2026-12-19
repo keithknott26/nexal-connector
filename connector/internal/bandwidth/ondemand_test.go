@@ -408,3 +408,63 @@ func TestHandleRequestLogsOpenFailureReason(t *testing.T) {
 		}
 	})
 }
+
+// closedLoopbackPort returns a loopback port that nothing listens on: it binds an
+// ephemeral port and releases it, so a dial to it is refused.
+func closedLoopbackPort(t *testing.T) int {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	_ = ln.Close()
+	return port
+}
+
+// waitForAnyPort falls back to the next port when the preferred one refuses, gives
+// up with the dial error once the deadline has passed, and stops when the context
+// is cancelled instead of waiting out the timeout.
+func TestWaitForAnyPortFallbackTimeoutAndCancel(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			_ = c.Close()
+		}
+	}()
+	open := ln.Addr().(*net.TCPAddr).Port
+	closed := closedLoopbackPort(t)
+
+	t.Run("falls back to the next port", func(t *testing.T) {
+		port, err := waitForAnyPort(context.Background(), "127.0.0.1", []int{closed, open}, 2*time.Second)
+		if err != nil || port != open {
+			t.Fatalf("got port %d err %v; want %d", port, err, open)
+		}
+	})
+	t.Run("returns the dial error after the deadline", func(t *testing.T) {
+		port, err := waitForAnyPort(context.Background(), "127.0.0.1", []int{closed}, 0)
+		if port != 0 || !errors.Is(err, syscall.ECONNREFUSED) {
+			t.Fatalf("got port %d err %v; want 0 and a refused dial", port, err)
+		}
+	})
+	t.Run("stops on cancellation", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		started := time.Now()
+		port, err := waitForAnyPort(ctx, "127.0.0.1", []int{closed}, time.Minute)
+		if port != 0 || !errors.Is(err, context.Canceled) {
+			t.Fatalf("got port %d err %v; want 0 and context.Canceled", port, err)
+		}
+		if waited := time.Since(started); waited > 5*time.Second {
+			t.Fatalf("waited %s after cancellation", waited)
+		}
+	})
+}

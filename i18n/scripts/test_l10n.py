@@ -1,5 +1,6 @@
 import contextlib
 import io
+import json
 import os
 import sys
 import tempfile
@@ -185,6 +186,45 @@ class StatusTests(unittest.TestCase):
                 l10n.load_targets, l10n.load_languages = orig_targets, orig_langs
             self.assertIn("t: 3 strings", out.getvalue())
             self.assertIn("1/3 (33%)", out.getvalue())
+
+
+class AddLanguageTests(unittest.TestCase):
+    def run_add(self, code, with_en):
+        with tempfile.TemporaryDirectory() as d:
+            i18n = os.path.join(d, "i18n")
+            os.makedirs(i18n)
+            langs_path = os.path.join(i18n, "languages.json")
+            with open(langs_path, "w", encoding="utf-8") as f:
+                f.write('{"languages": []}\n')
+            strings = os.path.join(d, "Resources")
+            os.makedirs(strings)
+            t = {"strings": strings, "sources": [], "plist": None}
+            if with_en:
+                l10n.write_strings(l10n.lproj(t, "en"), [("A", "A", "")])
+            orig = l10n.I18N, l10n.ROOT, l10n.load_targets
+            l10n.I18N, l10n.ROOT, l10n.load_targets = i18n, d, (lambda: {"t": t})
+            try:
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    rc = l10n.main(["add-language", code])
+            finally:
+                l10n.I18N, l10n.ROOT, l10n.load_targets = orig
+            with open(langs_path, encoding="utf-8") as f:
+                langs = [l["code"] for l in json.load(f)["languages"]]
+            created = sorted(n for n in os.listdir(strings) if n != "en.lproj")
+            escaped = sorted(n for n in os.listdir(d) if n not in ("i18n", "Resources"))
+            return rc, langs, created, escaped
+
+    def test_adds_language_and_scaffolds_todo_file(self):
+        for code in ("es", "pt-BR", "zh-Hans", "es-419"):
+            self.assertEqual(self.run_add(code, True), (0, [code], [f"{code}.lproj"], []), code)
+
+    def test_missing_en_changes_nothing(self):
+        # languages.json used to gain the entry before the en.lproj check failed.
+        self.assertEqual(self.run_add("es", False), (1, [], [], []))
+
+    def test_bad_codes_are_refused_before_writing(self):
+        for code in ("../evil", "es/../../x", "", "en", "ES", "e", "es_ES", "es-"):
+            self.assertEqual(self.run_add(code, True), (2, [], [], []), code)
 
 
 if __name__ == "__main__":

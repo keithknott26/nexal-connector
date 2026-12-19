@@ -39,6 +39,7 @@ CALL_RE = re.compile(r"(?<![A-Za-z0-9_])(" + "|".join(re.escape(c) for c in CALL
 LOCALIZED_RE = re.compile(r"(?:String\(localized:|NSLocalizedString\()\s*\"(?!\"\")")
 SKIP_DIRS = {"ThirdParty", "Tests", "build", ".build", "DerivedData"}
 INT_HINT = re.compile(r"(\.count\b|\bInt\(|\.rounded\(|Port\b|port\b|Ms\b|Milliseconds\b|Percent\b)")
+LANG_CODE_RE = re.compile(r"[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*")
 SPEC_RE = re.compile(r"%(?:(\d+)\$)?(l{0,2}[dDuU]|[@fFeEgGsScC]|l{1,2}[xX])")
 
 
@@ -348,17 +349,28 @@ def cmd_sync(_args):
 
 def cmd_add_language(args):
     code = args.code
+    # The code becomes a folder name (<code>.lproj), so it must be a plain language tag:
+    # "es", "pt-BR", "zh-Hans", "es-419". Anything else could name a path outside the
+    # Resources folder, and "en" is the source language that extract regenerates.
+    if not LANG_CODE_RE.fullmatch(code) or code == "en":
+        print(f"add-language: {code!r} is not a language code like es, pt-BR or zh-Hans", file=sys.stderr)
+        return 2
+    # Every target must be ready before anything is written: languages.json used to be
+    # updated first, so a missing en.lproj left the language listed with no files, and
+    # check then failed on it until someone removed the entry by hand.
+    targets = load_targets()
+    for name, t in targets.items():
+        if not os.path.isfile(lproj(t, "en")):
+            print(f"{name}: run extract first", file=sys.stderr)
+            return 1
     langs = load_languages()
     if not any(l["code"] == code for l in langs):
         langs.append({"code": code, "name": args.name or code, "native": args.native or code, "rtl": False})
         with open(os.path.join(I18N, "languages.json"), "w", encoding="utf-8") as f:
             json.dump({"languages": langs}, f, ensure_ascii=False, indent=2)
             f.write("\n")
-    for name, t in load_targets().items():
+    for name, t in targets.items():
         en_path = lproj(t, "en")
-        if not os.path.isfile(en_path):
-            print(f"{name}: run extract first", file=sys.stderr)
-            return 1
         if not os.path.isfile(lproj(t, code)):
             write_strings(lproj(t, code), [(k, v, TODO) for k, v, _ in read_strings(en_path)])
             print(f"{name}: created {os.path.relpath(lproj(t, code), ROOT)}")

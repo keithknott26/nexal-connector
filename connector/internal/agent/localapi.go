@@ -39,9 +39,9 @@ func readBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 	}
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
-		apiError(w, 413, "body_too_large")
+		apiError(w, http.StatusRequestEntityTooLarge, "body_too_large")
 	} else {
-		apiError(w, 400, "body_read_failed")
+		apiError(w, http.StatusBadRequest, "body_read_failed")
 	}
 	return nil, false
 }
@@ -55,43 +55,43 @@ func (a *Agent) Handler(adminToken string) (http.Handler, error) {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		peer, _, err := net.SplitHostPort(r.RemoteAddr)
 		if err != nil || net.ParseIP(peer) == nil || !net.ParseIP(peer).IsLoopback() {
-			apiError(w, 403, "loopback_required")
+			apiError(w, http.StatusForbidden, "loopback_required")
 			return
 		}
 		host, _, err := net.SplitHostPort(r.Host)
 		if err != nil || net.ParseIP(host) == nil || !net.ParseIP(host).IsLoopback() || r.Header.Get("Origin") != "" {
-			apiError(w, 403, "local_nonbrowser_client_required")
+			apiError(w, http.StatusForbidden, "local_nonbrowser_client_required")
 			return
 		}
 		sum := sha256.Sum256([]byte(r.Header.Get("Authorization")))
 		if subtle.ConstantTimeCompare(expected[:], sum[:]) != 1 {
-			apiError(w, 401, "unauthorized")
+			apiError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
 		select {
 		case slots <- struct{}{}:
 			defer func() { <-slots }()
 		default:
-			apiError(w, 429, "request_limit")
+			apiError(w, http.StatusTooManyRequests, "request_limit")
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 4096)
 		if r.URL.RawQuery != "" {
-			apiError(w, 400, "query_not_allowed")
+			apiError(w, http.StatusBadRequest, "query_not_allowed")
 			return
 		}
 		if r.URL.Path == "/v1/policy" {
 			switch r.Method {
 			case http.MethodGet:
 				if r.ContentLength != 0 {
-					apiError(w, 400, "body_not_allowed")
+					apiError(w, http.StatusBadRequest, "body_not_allowed")
 					return
 				}
-				writeJSON(w, 200, a.Snapshot().ResourcePolicy)
+				writeJSON(w, http.StatusOK, a.Snapshot().ResourcePolicy)
 			case http.MethodPut:
 				mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 				if err != nil || mediaType != "application/json" {
-					apiError(w, 415, "json_required")
+					apiError(w, http.StatusUnsupportedMediaType, "json_required")
 					return
 				}
 				body, ok := readBody(w, r)
@@ -100,17 +100,17 @@ func (a *Agent) Handler(adminToken string) (http.Handler, error) {
 				}
 				policy, err := config.DecodeResourcePolicy(body)
 				if err != nil {
-					apiError(w, 400, "invalid_resource_policy")
+					apiError(w, http.StatusBadRequest, "invalid_resource_policy")
 					return
 				}
 				if err = a.SetResourcePolicy(policy); err != nil {
-					apiError(w, 500, "policy_persistence_failed_host_paused")
+					apiError(w, http.StatusInternalServerError, "policy_persistence_failed_host_paused")
 					return
 				}
-				writeJSON(w, 200, a.Snapshot().ResourcePolicy)
+				writeJSON(w, http.StatusOK, a.Snapshot().ResourcePolicy)
 			default:
 				w.Header().Set("Allow", "GET, PUT")
-				apiError(w, 405, "method_not_allowed")
+				apiError(w, http.StatusMethodNotAllowed, "method_not_allowed")
 			}
 			return
 		}
@@ -119,7 +119,7 @@ func (a *Agent) Handler(adminToken string) (http.Handler, error) {
 			// authentication. Reject ALL incoming job requests until signature,
 			// issuer/audience, replay and independent deployment verification
 			// are implemented. The local admin secret never bypasses this.
-			apiError(w, 403, "verified_tunnel_dispatch_not_integrated")
+			apiError(w, http.StatusForbidden, "verified_tunnel_dispatch_not_integrated")
 			return
 		}
 		// /v1/status and /v1/peers are read-only; the Mac app polls /v1/peers to
@@ -129,18 +129,18 @@ func (a *Agent) Handler(adminToken string) (http.Handler, error) {
 		if r.URL.Path == "/v1/status" || r.URL.Path == "/v1/peers" {
 			if r.Method != http.MethodGet {
 				w.Header().Set("Allow", "GET")
-				apiError(w, 405, "method_not_allowed")
+				apiError(w, http.StatusMethodNotAllowed, "method_not_allowed")
 				return
 			}
 			if r.ContentLength != 0 {
-				apiError(w, 400, "body_not_allowed")
+				apiError(w, http.StatusBadRequest, "body_not_allowed")
 				return
 			}
 			if r.URL.Path == "/v1/peers" {
-				writeJSON(w, 200, a.PeersSnapshot())
+				writeJSON(w, http.StatusOK, a.PeersSnapshot())
 				return
 			}
-			writeJSON(w, 200, a.Snapshot())
+			writeJSON(w, http.StatusOK, a.Snapshot())
 			return
 		}
 		// Whether the path exists is settled before the method is judged: a path
@@ -151,12 +151,12 @@ func (a *Agent) Handler(adminToken string) (http.Handler, error) {
 		case "/v1/accept-jobs", "/v1/pause", "/v1/resume", "/v1/cancel",
 			"/v1/share-while-active-on", "/v1/share-while-active-off":
 		default:
-			apiError(w, 404, "not_found")
+			apiError(w, http.StatusNotFound, "not_found")
 			return
 		}
 		if r.Method != http.MethodPost {
 			w.Header().Set("Allow", "POST")
-			apiError(w, 405, "method_not_allowed")
+			apiError(w, http.StatusMethodNotAllowed, "method_not_allowed")
 			return
 		}
 		// Commands take no parameters. Empty body or exactly {} are accepted.
@@ -166,14 +166,14 @@ func (a *Agent) Handler(adminToken string) (http.Handler, error) {
 		}
 		trim := strings.TrimSpace(string(b))
 		if trim != "" && trim != "{}" {
-			apiError(w, 400, "invalid_command_body")
+			apiError(w, http.StatusBadRequest, "invalid_command_body")
 			return
 		}
 		switch r.URL.Path {
 		case "/v1/accept-jobs":
 			err = a.AcceptJobsNow()
 			if err != nil {
-				apiError(w, 409, "manual_acceptance_unavailable")
+				apiError(w, http.StatusConflict, "manual_acceptance_unavailable")
 				return
 			}
 		case "/v1/pause":
@@ -188,10 +188,10 @@ func (a *Agent) Handler(adminToken string) (http.Handler, error) {
 			err = a.SetShareWhileActive(false)
 		}
 		if err != nil {
-			apiError(w, 500, "policy_persistence_failed")
+			apiError(w, http.StatusInternalServerError, "policy_persistence_failed")
 			return
 		}
-		writeJSON(w, 200, a.Snapshot())
+		writeJSON(w, http.StatusOK, a.Snapshot())
 	}), nil
 }
 

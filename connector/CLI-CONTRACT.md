@@ -461,6 +461,37 @@ window remain locally pending and require operator review. `canaryStatus` and
 provides the same explicit enable/disable control. Updating source alone does not
 enable the feature or replace/restart an installed connector.
 
+### Opt-in network honeypot (`nexal honeypot`)
+
+`nexal honeypot [--action status|enable|disable] --config /absolute/config.json`
+
+`--action` defaults to `status`; any other value is an error. `enable` and
+`disable` only change the persisted choice under the connector's private
+`security-honeypot` state directory; the running connector opens or closes the
+listeners within one 15-second tick. Every action prints the resulting state:
+
+- `enabled`, and `status`: `disabled`, `starting` (enabled, not yet opened by the
+  running connector), `listening` (every decoy open), `degraded` (some open) or
+  `error` (none open).
+- `ports`: `{port, service, listening, error?}` per decoy. When none have been
+  opened yet, the defaults it would open are listed with `listening:false`:
+  ssh 2222, telnet 2323, rdp 3389, smb 4445, vnc 5909, http 8081. These avoid the
+  real macOS services (22, 445, 5900).
+- `triggers`, `lastTriggeredAt`, `pendingEvents` (alerts not yet accepted),
+  `suppressed` (connections not turned into alerts), and `recent`: up to 20
+  `{observedAt, service, port, sourceAddress, sourceClass}`, newest first, where
+  `sourceClass` is `mesh`, `lan` or `other`. `recent` is always an array.
+- `description`: a fixed, user-facing explanation.
+
+Decoys bind only this Mac's IPv4 neXal-network and private-LAN addresses, never
+a public address, and loopback connections are ignored. A connection gets a short
+banner, at most 512 bytes are read and discarded, and it is closed within five
+seconds: nothing runs, no login is accepted and nothing received is kept. Each
+connection is recorded locally; it becomes a `network_alert` only within the
+limits of 20 per hour, one per source and port per hour and 20 pending, and the alert
+carries a hashed source tag rather than the address. Disabling keeps alerts and
+history.
+
 ### Peer exit-route setup and teardown
 
 `nexal exit-route --tunnel 100.x.y.z [--disable] --config /absolute/config.json`

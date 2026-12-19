@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -197,5 +198,62 @@ func TestWriteOwnerOnlyRefusesUnopenableDestination(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Dir(missing)); !os.IsNotExist(err) {
 		t.Fatalf("missing parent was created: %v", err)
+	}
+}
+
+// The bundle "never fails": each unavailable source must be named as such, and
+// a status body that is not JSON must not be reported as agent state.
+func TestDiagnosticsBundleReportsUnavailableSources(t *testing.T) {
+	cfg := filepath.Join(t.TempDir(), "config.json")
+	src := bundleSources{
+		Now:    func() time.Time { return time.Date(2026, 10, 2, 12, 0, 0, 0, time.UTC) },
+		Status: func(context.Context) ([]byte, error) { return []byte("<html>not json</html>"), nil },
+		Runtime: func(context.Context) (mesh.RuntimeDetail, error) {
+			return mesh.RuntimeDetail{}, errors.New("daemon not running")
+		},
+	}
+	out := buildDiagnosticsBundle(context.Background(), cfg, src)
+	for _, want := range []string{
+		"unavailable: daemon not running",
+		"unavailable: status is not readable JSON",
+		"(log directory unknown)",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("bundle is missing %q:\n%s", want, out)
+		}
+	}
+	if n := strings.Count(out, "(log directory unknown)"); n != 3 {
+		t.Errorf("want one log-directory notice per log, got %d:\n%s", n, out)
+	}
+	// Without readable status there is no agent state to print, and nil Host
+	// and Wake sources are skipped rather than called.
+	for _, absent := range []string{"coordinatorHealthy:", "agent: macs=", "local: macs=", "os: ", "runtimeVersion:"} {
+		if strings.Contains(out, absent) {
+			t.Errorf("bundle unexpectedly contains %q:\n%s", absent, out)
+		}
+	}
+}
+
+// A log whose last line has no newline must not run into the next section's
+// header, which would hide that section from anyone scanning the bundle.
+func TestDiagnosticsBundleTerminatesUnfinishedLogTail(t *testing.T) {
+	dir := t.TempDir()
+	logs := filepath.Join(dir, "logs")
+	if err := os.MkdirAll(logs, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(logs, diaglog.AgentLogName), []byte("last agent line without newline"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	src := bundleSources{
+		Now:    func() time.Time { return time.Date(2026, 10, 2, 12, 0, 0, 0, time.UTC) },
+		LogDir: logs,
+	}
+	out := buildDiagnosticsBundle(context.Background(), filepath.Join(dir, "config.json"), src)
+	if !strings.Contains(out, "last agent line without newline\n\n== "+diaglog.FileName) {
+		t.Fatalf("unfinished tail was not terminated before the next section:\n%s", out)
+	}
+	if !strings.Contains(out, "(empty or missing)") {
+		t.Fatalf("missing logs are not reported:\n%s", out)
 	}
 }

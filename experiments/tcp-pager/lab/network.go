@@ -95,6 +95,10 @@ func hardwarePorts() map[string]string {
 	cmd.Env = []string{"PATH=/usr/bin:/bin:/usr/sbin:/sbin", "LANG=C", "LC_ALL=C"}
 	var out, stderr boundedOutput
 	cmd.Stdout, cmd.Stderr = &out, &stderr
+	// Non-file writers are fed through pipes that Wait drains to EOF. Bound that
+	// drain so a descendant holding a pipe open cannot keep the interface menu
+	// waiting past the context deadline; address discovery then proceeds without labels.
+	cmd.WaitDelay = time.Second
 	if cmd.Run() != nil {
 		// Address discovery remains usable; do not infer Wi-Fi from en0/en1.
 		return nil

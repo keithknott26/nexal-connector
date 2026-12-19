@@ -33,6 +33,10 @@ func Snapshot(ctx context.Context) MemorySnapshot {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "/usr/sbin/sysctl", "-n", "hw.memsize")
 	cmd.Env = []string{"PATH=/usr/bin:/bin:/usr/sbin:/sbin", "LANG=C"}
+	// Output collects stdout through a pipe, and Wait waits for that pipe to close.
+	// Without WaitDelay a descendant that kept it open would hold Snapshot past the
+	// context deadline, stalling the in-session memory sampling indefinitely.
+	cmd.WaitDelay = time.Second
 	out, err := cmd.Output()
 	if err != nil {
 		return s

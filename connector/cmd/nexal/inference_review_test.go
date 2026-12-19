@@ -176,3 +176,17 @@ func TestReviewRefusesUnknownModelOfflineWithoutLeavingFiles(t *testing.T) {
 		t.Fatalf("a refused review left scratch entries behind: %v", left)
 	}
 }
+
+func TestReviewStatusLine(t *testing.T) {
+	sha := strings.Repeat("a", 40)
+	old := strings.Repeat("b", 40)
+	for _, tc := range []struct{ reviewed, want string }{
+		{"", "Not reviewed yet"},
+		{sha, "Up to date"},
+		{old, "Behind: the shipped pin is " + old},
+	} {
+		if got := reviewStatusLine(tc.reviewed, sha); !strings.HasPrefix(got, tc.want) {
+			t.Errorf("reviewed %q: got %q, want prefix %q", tc.reviewed, got, tc.want)
+		}
+	}
+}

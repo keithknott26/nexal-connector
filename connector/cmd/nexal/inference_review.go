@@ -68,7 +68,22 @@ func inferenceReviewLatest(ctx context.Context, args []string) error {
 	}
 	writeLine(os.Stdout, "%s: %s at %s (%s)", id, repo, info.SHA, info.License)
 	writeLine(os.Stdout, "Read it: %s", out["commitUrl"])
+	writeLine(os.Stdout, "%s", reviewStatusLine(current, info.SHA))
 	return nil
+}
+
+// reviewStatusLine tells a maintainer reading the plain output what the JSON form
+// reports as reviewedRevision/upToDate: whether the shipped pin already matches
+// the repository's current commit, lags it, or does not exist yet.
+func reviewStatusLine(reviewed, latest string) string {
+	switch {
+	case reviewed == "":
+		return "Not reviewed yet: no shipped pin for this model."
+	case reviewed == latest:
+		return "Up to date: the shipped pin is this commit."
+	default:
+		return "Behind: the shipped pin is " + reviewed + "."
+	}
 }
 
 // inferenceReview hashes one exact commit and merges the pin into the reviewed-pins file.

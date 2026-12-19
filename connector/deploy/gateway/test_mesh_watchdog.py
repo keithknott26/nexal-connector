@@ -81,7 +81,7 @@ class Decide(unittest.TestCase):
 class Main(unittest.TestCase):
     """main() with netbird faked: the status shows a peer stuck long enough to need a bounce."""
 
-    def run_main(self, fail=(), fqdn="mac-mini-m4.peers.mesh.nexal.systems", logdir=None, key="k1"):
+    def run_main(self, fail=(), fqdn="mac-mini-m4.peers.mesh.nexal.systems", logdir=None, key="k1", last_bounce=None):
         calls = []
         stuck = peer(100, 100, reason="session-pending", key=key)
         stuck["fqdn"] = fqdn
@@ -97,7 +97,10 @@ class Main(unittest.TestCase):
             state = os.path.join(d, "state", "state.json")
             os.makedirs(os.path.dirname(state))
             with open(state, "w") as f:
-                json.dump({"peers": {key: {"samples": [], "pending_since": 1.0}}}, f)
+                saved = {"peers": {key: {"samples": [], "pending_since": 1.0}}}
+                if last_bounce is not None:
+                    saved["last_bounce"] = last_bounce
+                json.dump(saved, f)
             self.logdir = logdir or os.path.join(d, "log")
             with mock.patch.object(wd, "STATE", state), mock.patch.object(wd, "LOGDIR", self.logdir), \
                     mock.patch.object(wd.subprocess, "run", run), mock.patch.object(sys, "argv", ["wd"]), \
@@ -146,6 +149,21 @@ class Main(unittest.TestCase):
         self.assertEqual(calls[-1], ["netbird", "up"])
         self.assertEqual(len(self.logs), 1)
         self.assertTrue(self.logs[0].endswith("-ab_cd_ef_.log"), self.logs)
+
+    def test_recent_bounce_holds_off_the_next(self):
+        now = wd.time.time()
+        calls, out, state = self.run_main(last_bounce=now - 60)
+        self.assertNotIn(["netbird", "down"], calls)
+        self.assertIn("waiting", out)
+        self.assertEqual(state["last_bounce"], now - 60)
+
+    def test_bounce_in_the_future_after_a_clock_step_back_is_no_cooldown(self):
+        # The clock was stepped back an hour since the last bounce: waiting for it to catch up would leave
+        # a stuck peer unrepaired for that hour.
+        future = wd.time.time() + 3600
+        calls, out, state = self.run_main(last_bounce=future)
+        self.assertEqual(calls[-2:], [["netbird", "down"], ["netbird", "up"]])
+        self.assertLess(state["last_bounce"], future)
 
 
 if __name__ == "__main__":

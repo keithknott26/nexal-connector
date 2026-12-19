@@ -123,7 +123,11 @@ def main():
         print(f"status unavailable: {e}")
         return 0
     found = decide(doc, state, now)
-    if found and now - state.get("last_bounce", 0) >= COOLDOWN:
+    # A last bounce "in the future" means the wall clock was stepped back since (NTP correcting a clock that
+    # booted ahead, or an operator fixing it). Read as a cooldown, it would hold off every bounce until the
+    # clock caught up again, which can be hours; treat it as no cooldown, as decide() treats such a gap.
+    since = now - state.get("last_bounce", 0)
+    if found and not 0 <= since < COOLDOWN:
         peer, reason = found
         # A peer with no fqdn is named by its public key, and base64 has "/" in it.
         path = os.path.join(LOGDIR, time.strftime("%Y%m%d-%H%M%S") + "-" + re.sub(r"[^A-Za-z0-9_-]", "_", peer)[:64] + ".log")
@@ -154,7 +158,7 @@ def main():
             state["last_bounce"] = now
             state["peers"] = {}  # counters restart with the new sessions
     elif found:
-        print(f"{found[0]}: {found[1]} (bounced {int(now - state['last_bounce'])} s ago; waiting)")
+        print(f"{found[0]}: {found[1]} (bounced {int(since)} s ago; waiting)")
     tmp = STATE + ".tmp"
     with open(tmp, "w") as f:
         json.dump(state, f)

@@ -99,6 +99,13 @@ func ParseFreeMemory(b []byte) (uint64, error) {
 	return (free + spec) * page, nil
 }
 
+// probeGOOS and probeDiagnostic are runtime.GOOS and diagnostic outside tests,
+// so MacProbe's parsing and fail-safe paths can be exercised on any host.
+var (
+	probeGOOS       = runtime.GOOS
+	probeDiagnostic = diagnostic
+)
+
 // MacProbe samples owner idle time and memory on macOS. It fails safe: off
 // macOS, or when any command or parse fails, it reports an unknown reading with
 // OwnerActive true so callers never treat the owner as away on bad data.
@@ -106,12 +113,12 @@ func ParseFreeMemory(b []byte) (uint64, error) {
 func MacProbe(idleThreshold uint64) Probe {
 	return func(ctx context.Context) Telemetry {
 		t := Telemetry{OwnerActive: true}
-		if runtime.GOOS != "darwin" {
+		if probeGOOS != "darwin" {
 			return t
 		}
-		idle, e1 := diagnostic(ctx, "/usr/sbin/ioreg", "-r", "-c", "IOHIDSystem", "-d", "1")
-		vm, e2 := diagnostic(ctx, "/usr/bin/vm_stat")
-		total, e3 := diagnostic(ctx, "/usr/sbin/sysctl", "-n", "hw.memsize")
+		idle, e1 := probeDiagnostic(ctx, "/usr/sbin/ioreg", "-r", "-c", "IOHIDSystem", "-d", "1")
+		vm, e2 := probeDiagnostic(ctx, "/usr/bin/vm_stat")
+		total, e3 := probeDiagnostic(ctx, "/usr/sbin/sysctl", "-n", "hw.memsize")
 		if e1 != nil || e2 != nil || e3 != nil {
 			return t
 		}

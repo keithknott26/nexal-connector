@@ -151,6 +151,19 @@ class CheckTests(unittest.TestCase):
         e, _ = self.run_check(en, [("%@ of %lld", "%lld de %@", "")])
         self.assertIn("['%1$@', '%2$lld'] vs ['%1$lld', '%2$@']", e[0])
 
+    def test_precision_and_width_specifiers_are_compared(self):
+        # "%.1f" used to be invisible to the check, so dropping or retyping it passed.
+        self.assertEqual(l10n.specifiers("%.1f GB of %1$05lld"), {1: {"f", "lld"}})
+        self.assertEqual(l10n.specifiers("100% done, 5% off"), {})
+        en = [("%.1f GB", "%.1f GB", "")]
+        for ok in ("%.1f Go", "%1$.2f Go"):
+            e, _ = self.run_check(en, [("%.1f GB", ok, "")])
+            self.assertEqual(e, [], ok)
+        for bad in ("Go", "%@ Go", "%.1lld Go"):
+            e, _ = self.run_check(en, [("%.1f GB", bad, "")])
+            self.assertEqual(len(e), 1, bad)
+            self.assertIn("placeholders differ", e[0])
+
     def test_todo_is_warning_not_error_and_sync_adds_missing(self):
         with tempfile.TemporaryDirectory() as d:
             self.make(d, "en", [("A", "A", ""), ("B", "B", "")])

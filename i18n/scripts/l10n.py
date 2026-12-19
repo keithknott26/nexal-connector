@@ -40,7 +40,11 @@ LOCALIZED_RE = re.compile(r"(?:String\(localized:|NSLocalizedString\()\s*\"(?!\"
 SKIP_DIRS = {"ThirdParty", "Tests", "build", ".build", "DerivedData"}
 INT_HINT = re.compile(r"(\.count\b|\bInt\(|\.rounded\(|Port\b|port\b|Ms\b|Milliseconds\b|Percent\b)")
 LANG_CODE_RE = re.compile(r"[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*")
-SPEC_RE = re.compile(r"%(?:(\d+)\$)?(l{0,2}[dDuU]|[@fFeEgGsScC]|l{1,2}[xX])")
+# Flags, width and precision may sit between the position and the conversion ("%.1f",
+# "%1$.2f", "%05lld"); without them such a specifier was not seen at all, so a translation
+# that dropped or retyped it passed check. A space flag is left out on purpose: it would
+# read ordinary text such as "100% done" as a "% d" specifier.
+SPEC_RE = re.compile(r"%(?:(\d+)\$)?[-+0#]*\d*(?:\.\d+)?(l{0,2}[dDuU]|[@fFeEgGsScC]|l{1,2}[xX])")
 
 
 # ---------- .strings parsing / writing ----------

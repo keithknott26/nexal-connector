@@ -57,10 +57,10 @@ func TestCleanPeerName(t *testing.T) {
 
 func TestSetPeerNameRejectsBadInputBeforeNetwork(t *testing.T) {
 	c := &Client{}
-	if _, err := c.SetPeerName(nil, "host", "8.8.8.8", "x"); err == nil {
+	if _, err := c.SetPeerName(context.Background(), "host", "8.8.8.8", "x"); err == nil {
 		t.Error("expected invalid address error")
 	}
-	if _, err := c.SetPeerName(nil, "host", "100.64.0.1", "bad\tname"); err == nil {
+	if _, err := c.SetPeerName(context.Background(), "host", "100.64.0.1", "bad\tname"); err == nil {
 		t.Error("expected invalid name error")
 	}
 }

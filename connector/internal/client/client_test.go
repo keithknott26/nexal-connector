@@ -62,7 +62,7 @@ func TestNoRedirectCredentialLeak(t *testing.T) {
 	hit := false
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hit = true }))
 	defer target.Close()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, target.URL, 302) }))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, target.URL, http.StatusFound) }))
 	defer srv.Close()
 	c, _ := New(srv.URL, "secret-secret-secret", true)
 	if _, err := c.Next(context.Background(), "h1"); err == nil {

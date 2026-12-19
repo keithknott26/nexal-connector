@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/hex"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -452,5 +453,84 @@ func TestDownloadRejectsBadResponsesAndLeavesNoPartFile(t *testing.T) {
 	srv.Close()
 	if err := st.download(ctx, srv.URL+"/ok", dest, want); err == nil || !strings.Contains(err.Error(), "download failed") {
 		t.Errorf("unreachable err = %v", err)
+	}
+}
+
+// The success path: the clone is made private and grown to diskGB as a sparse
+// file, while a base already larger than diskGB is left at its own size --
+// truncating it down would cut off the guest's filesystem.
+func TestCloneDiskMakesClonePrivateAndOnlyGrowsIt(t *testing.T) {
+	orig := cloneFile
+	t.Cleanup(func() { cloneFile = orig })
+	// A sparse copy stands in for the APFS clone, which is macOS-only: the
+	// base's first bytes, extended to the base's size without writing zeros.
+	cloneFile = func(_ context.Context, base, dst string) ([]byte, error) {
+		src, err := os.Open(base)
+		if err != nil {
+			return nil, err
+		}
+		defer src.Close()
+		fi, err := src.Stat()
+		if err != nil {
+			return nil, err
+		}
+		out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if err != nil {
+			return nil, err
+		}
+		defer out.Close()
+		if _, err := io.CopyN(out, src, 4); err != nil {
+			return nil, err
+		}
+		return nil, out.Truncate(fi.Size())
+	}
+	for _, c := range []struct {
+		name     string
+		baseSize int64
+		diskGB   int
+		want     int64
+	}{
+		{"grows a smaller base", 4096, 1, 1 << 30},
+		{"keeps a larger base", (1 << 30) + 4096, 1, (1 << 30) + 4096},
+		{"keeps a base of exactly diskGB", 1 << 30, 1, 1 << 30},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			base := filepath.Join(dir, "base.img")
+			f, err := os.Create(base)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.Write([]byte("base")); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.Truncate(c.baseSize); err != nil {
+				t.Fatal(err)
+			}
+			f.Close()
+			dst := filepath.Join(dir, "disk.img")
+			if err := CloneDisk(context.Background(), base, dst, c.diskGB); err != nil {
+				t.Fatalf("CloneDisk: %v", err)
+			}
+			fi, err := os.Stat(dst)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if fi.Size() != c.want {
+				t.Fatalf("clone size = %d, want %d", fi.Size(), c.want)
+			}
+			if perm := fi.Mode().Perm(); perm != 0o600 {
+				t.Fatalf("clone mode = %o, want 600", perm)
+			}
+			head := make([]byte, 4)
+			g, err := os.Open(dst)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer g.Close()
+			if _, err := io.ReadFull(g, head); err != nil || string(head) != "base" {
+				t.Fatalf("clone lost the base's contents: %q %v", head, err)
+			}
+		})
 	}
 }

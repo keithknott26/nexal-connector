@@ -13,6 +13,14 @@ def run(*args):
     return subprocess.run([str(a) for a in args], check=True, text=True,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout.strip()
 
+def read_entitlements(binary):
+    """Return the entitlements plist codesign reports for binary, or '' when it reports none.
+
+    Kept separate from run() because a missing or unsigned binary is not an error here: the
+    caller refuses the bundle when the entitlement is absent, whatever the reason."""
+    return subprocess.run(['/usr/bin/codesign', '-d', '--entitlements', ':-', str(binary)],
+                          capture_output=True, text=True).stdout
+
 def verify_source(path):
     path = pathlib.Path(path)
     if path.is_symlink() or not path.is_file():
@@ -37,9 +45,7 @@ def verify_app(app):
             raise ValueError('Both Mac architectures are required: ' + relative)
     # Virtualization.framework refuses to start a VM without this entitlement; a bundle that
     # lacks it (or lacks the helper) would report "nexal-vmhost is not installed" on every Mac.
-    entitlements = subprocess.run(['/usr/bin/codesign', '-d', '--entitlements', ':-', app / 'Contents/Helpers/nexal-vmhost'],
-                                  capture_output=True, text=True).stdout
-    if 'com.apple.security.virtualization' not in entitlements:
+    if 'com.apple.security.virtualization' not in read_entitlements(app / 'Contents/Helpers/nexal-vmhost'):
         raise ValueError('nexal-vmhost is missing the virtualization entitlement')
     version = run(app / 'Contents/Helpers/nexal-network', 'version')
     if version != POLICY['version']:

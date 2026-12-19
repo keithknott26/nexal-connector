@@ -8,15 +8,30 @@ import (
 )
 
 func TestShareWhileActiveDefaultsOnAndOffSticks(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "config.json")
+	// t.TempDir is created 0755 under the default umask, and Save refuses a
+	// config directory anyone else can read, so the file goes in a 0700 child.
+	dir := filepath.Join(t.TempDir(), "nexal")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "config.json")
 	c := Config{Version: 1, Coordinator: "https://coordinator.example", Name: "Mac", Listen: "127.0.0.1:8765",
 		Paused: true, MemoryLimitBytes: 512 << 20, ReserveMemoryBytes: 1 << 30, IdleSeconds: 300}
 	if err := Save(path, c); err != nil {
-		t.Skipf("fixture config not valid here: %v", err)
+		t.Fatalf("fixture config must save: %v", err)
 	}
 	// A file written before the field existed (no "shareWhileActive" line) loads as on.
-	b, _ := os.ReadFile(path)
-	b = regexp.MustCompile(`\s*"shareWhileActive": (true|false),`).ReplaceAll(b, nil)
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The leading comma is taken with the field so the result stays valid JSON
+	// whether or not the field is the last one in the object.
+	stripped := regexp.MustCompile(`,\s*"shareWhileActive": (true|false)`).ReplaceAll(b, nil)
+	if string(stripped) == string(b) {
+		t.Fatalf("fixture still names shareWhileActive; the default path would not be exercised:\n%s", b)
+	}
+	b = stripped
 	if err := os.WriteFile(path, b, 0o600); err != nil {
 		t.Fatal(err)
 	}

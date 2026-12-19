@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -318,6 +319,23 @@ func TestSidecarEntrypointMatchesConnector(t *testing.T) {
 	}
 	if strings.Contains(ep, "/usr/sbin/sshd") || strings.Contains(ep, "sshd -D") {
 		t.Error("the sidecar must not run sshd")
+	}
+}
+
+// The entrypoint only ever runs inside the sidecar image, which CI builds in a
+// separate workflow, so a syntax error would otherwise surface first as a
+// workspace that never joins the mesh. `bash -n` parses without executing.
+func TestSidecarEntrypointParses(t *testing.T) {
+	path := filepath.Join("..", "..", "sidecar", "entrypoint.sh")
+	if _, err := os.Stat(path); err != nil {
+		t.Skip(err)
+	}
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("bash not available")
+	}
+	if out, err := exec.Command(bash, "-n", path).CombinedOutput(); err != nil {
+		t.Fatalf("bash -n %s: %v\n%s", path, err, out)
 	}
 }
 

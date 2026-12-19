@@ -289,6 +289,34 @@ func TestCloneDiskFailsWithoutFallbackCopy(t *testing.T) {
 	}
 }
 
+func TestCloneDiskRemovesCloneWhenGrowingFails(t *testing.T) {
+	dir := t.TempDir()
+	base := filepath.Join(dir, "base.img")
+	if err := os.WriteFile(base, []byte("base"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dst := filepath.Join(dir, "disk.img")
+	orig := cloneFile
+	t.Cleanup(func() { cloneFile = orig })
+	// A plain copy stands in for the APFS clone, which is macOS-only.
+	cloneFile = func(_ context.Context, base, dst string) ([]byte, error) {
+		b, err := os.ReadFile(base)
+		if err != nil {
+			return nil, err
+		}
+		return nil, os.WriteFile(dst, b, 0o644)
+	}
+	// Just under 8 EiB: beyond what most filesystems allow for one file, so the
+	// clone succeeds and growing it fails.
+	err := CloneDisk(context.Background(), base, dst, (1<<33)-1)
+	if err == nil {
+		t.Skip("this filesystem accepted an 8 EiB sparse file")
+	}
+	if _, statErr := os.Stat(dst); !os.IsNotExist(statErr) {
+		t.Fatalf("CloneDisk left the clone behind after %v (stat: %v)", err, statErr)
+	}
+}
+
 type fakeConverter struct {
 	calls int
 	err   error

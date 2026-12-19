@@ -359,10 +359,26 @@ func (s *ImageStore) download(ctx context.Context, rawURL, dest string, want Ima
 // multi-gigabyte copy is exactly what the disk cap exists to prevent. The image
 // cache and the sandbox directory must therefore be on the same APFS volume.
 func CloneDisk(ctx context.Context, base, dst string, diskGB int) error {
-	out, err := exec.CommandContext(ctx, "/bin/cp", "-c", base, dst).CombinedOutput()
+	out, err := cloneFile(ctx, base, dst)
 	if err != nil {
 		return fmt.Errorf("apfs clone failed (same APFS volume required): %v: %s", err, trimOutput(out))
 	}
+	if err := sizeClonedDisk(dst, diskGB); err != nil {
+		// A clone left at the base's size, or with the base's permissions, must
+		// not be mistaken for this sandbox's disk by a later boot.
+		_ = os.Remove(dst)
+		return err
+	}
+	return nil
+}
+
+// cloneFile runs the APFS clone; tests replace it where `cp -c` is unavailable.
+var cloneFile = func(ctx context.Context, base, dst string) ([]byte, error) {
+	return exec.CommandContext(ctx, "/bin/cp", "-c", base, dst).CombinedOutput()
+}
+
+// sizeClonedDisk makes a freshly cloned disk private and grows it to diskGB.
+func sizeClonedDisk(dst string, diskGB int) error {
 	if err := os.Chmod(dst, 0o600); err != nil {
 		return err
 	}

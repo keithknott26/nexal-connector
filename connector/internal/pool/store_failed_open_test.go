@@ -16,7 +16,12 @@ func TestFailedNewStoreKeepsTheOwnersStorageCharge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	options := StoreOptions{Directory: filepath.Join(t.TempDir(), "pool"), QuotaBytes: 1000,
+	// macOS puts TempDir under /var, a symlink the store refuses to follow.
+	temp, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	options := StoreOptions{Directory: filepath.Join(temp, "pool"), QuotaBytes: 1000,
 		MaxObjectBytes: 1 << 20, Admission: a, FreeBytes: func() (uint64, error) { return 1 << 30, nil }}
 	owner, err := NewStore(options)
 	if err != nil {

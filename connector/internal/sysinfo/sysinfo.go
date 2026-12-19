@@ -162,6 +162,10 @@ func execRunner(ctx context.Context, name string, args ...string) ([]byte, error
 	return out.Bytes(), err
 }
 
+// goos selects the darwin tool paths. It is runtime.GOOS except in tests, which
+// set it to drive those paths with a fake Runner on any build host.
+var goos = runtime.GOOS
+
 // Collector caches the static part of Info.
 type Collector struct {
 	Run    Runner
@@ -188,7 +192,7 @@ func (c *Collector) Collect(ctx context.Context) Info {
 	}
 	info.LANAddress = lanAddress()
 	info.Thermal = c.thermal(ctx)
-	if runtime.GOOS == "darwin" {
+	if goos == "darwin" {
 		if out, err := c.Run(ctx, "/usr/bin/pmset", "-g", "batt"); err == nil {
 			info.BatteryPercent, info.BatteryState = parseBattery(out)
 		}
@@ -199,8 +203,8 @@ func (c *Collector) Collect(ctx context.Context) Info {
 
 func (c *Collector) readStatic(ctx context.Context) Info {
 	var info Info
-	if runtime.GOOS != "darwin" {
-		info.OS = runtime.GOOS
+	if goos != "darwin" {
+		info.OS = goos
 		info.Cores = runtime.NumCPU()
 		return info
 	}
@@ -237,7 +241,7 @@ func (c *Collector) readStatic(ctx context.Context) Info {
 }
 
 func (c *Collector) thermal(ctx context.Context) string {
-	if runtime.GOOS != "darwin" {
+	if goos != "darwin" {
 		return ""
 	}
 	out, err := c.Run(ctx, "/usr/bin/pmset", "-g", "therm")

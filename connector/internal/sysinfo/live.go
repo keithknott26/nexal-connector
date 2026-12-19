@@ -7,7 +7,6 @@ import (
 	"math"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -102,7 +101,7 @@ func parseLoadAverage(out []byte) (*float64, *float64, *float64) {
 }
 
 func (c *Collector) collectLive(ctx context.Context, info *Info) {
-	if runtime.GOOS != "darwin" {
+	if goos != "darwin" {
 		return
 	}
 	if out, err := c.Run(ctx, "/usr/sbin/sysctl", "-n", "vm.loadavg"); err == nil {

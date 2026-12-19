@@ -117,3 +117,34 @@ func TestRunSelftestEmitsAVerifiedPortableReport(t *testing.T) {
 		t.Fatalf("portable selftest claimed native effects: %+v", r)
 	}
 }
+
+// A key directory readable by other users must stop donor before it binds or
+// announces a listener, and client before it dials: the CLI has to reach
+// LoadTLS's privacy check rather than any path that skips it.
+func TestRunRefusesNonPrivateKeyDirectoriesBeforeNetworking(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "keys")
+	if _, err := runWith(t, "init", "--dir", dir); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		role string
+		args []string
+	}{
+		{"donor", []string{"donor", "--listen", "127.0.0.1:0"}},
+		{"client", []string{"client", "--addr", "127.0.0.1:1"}},
+	} {
+		t.Run(tc.role, func(t *testing.T) {
+			keys := filepath.Join(dir, tc.role)
+			if err := os.Chmod(keys, 0755); err != nil {
+				t.Fatal(err)
+			}
+			out, err := runWith(t, append(tc.args, "--keys", keys)...)
+			if err == nil || !strings.Contains(err.Error(), "must be private") {
+				t.Fatalf("%s with a 0755 key directory: err %v, want a privacy refusal", tc.role, err)
+			}
+			if out != "" {
+				t.Fatalf("%s wrote %q to stdout before refusing its keys", tc.role, out)
+			}
+		})
+	}
+}

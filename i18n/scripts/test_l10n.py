@@ -165,6 +165,16 @@ class CheckTests(unittest.TestCase):
             self.assertEqual(e, [])
             self.assertTrue(any("TODO-TRANSLATE" in x for x in w))
 
+    def test_obsolete_todo_keys_are_not_counted_as_untranslated(self):
+        # "Old" is no longer in English; it is reported as obsolete, not as a string still
+        # to translate. Counting it gave "2 of 1 strings still marked TODO-TRANSLATE".
+        e, w = self.run_check([("A", "A", "")], [("A", "A", l10n.TODO), ("Old", "Old", l10n.TODO)])
+        self.assertEqual(e, [])
+        self.assertIn(f"t/es: 1 of 1 strings still marked {l10n.TODO}", w)
+        self.assertTrue(any("obsolete key 'Old'" in x for x in w))
+        _, w = self.run_check([("A", "A", "")], [("A", "Á", ""), ("Old", "Old", l10n.TODO)])
+        self.assertFalse(any(l10n.TODO in x for x in w), w)
+
 
 class StatusTests(unittest.TestCase):
     def test_unsynced_and_obsolete_keys_do_not_count_as_translated(self):

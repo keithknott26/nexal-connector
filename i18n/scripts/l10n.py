@@ -416,7 +416,9 @@ def check_target(name, t, langs):
         for key in have:
             if key not in en:
                 warnings.append(f"{name}/{code}: obsolete key {key!r} (run sync)")
-        todo = sum(1 for k, (v, c) in have.items() if c == TODO)
+        # Only keys English still has: an obsolete entry marked TODO is already reported
+        # above, and counting it here could claim more untranslated strings than exist.
+        todo = sum(1 for k, (v, c) in have.items() if c == TODO and k in en)
         if todo:
             warnings.append(f"{name}/{code}: {todo} of {len(en)} strings still marked {TODO}")
     plist = t.get("plist")

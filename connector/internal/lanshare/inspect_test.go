@@ -174,3 +174,49 @@ func TestInspectUsesOnlyReadOnlyCommands(t *testing.T) {
 		t.Errorf("expected three read-only calls, got %v", runner.calls)
 	}
 }
+
+// An invalid Desired is refused before any command runs: inspection must not
+// probe the system on behalf of a share it would refuse to create.
+func TestInspectRefusesInvalidDesiredBeforeRunningAnything(t *testing.T) {
+	runner := &fakeRunner{}
+	if _, err := Inspect(context.Background(), runner, Desired{Path: shareDir(t), Name: ""}); err == nil {
+		t.Fatal("Inspect accepted an empty share name")
+	}
+	if _, err := Inspect(context.Background(), runner, Desired{Path: "relative/path", Name: "Backups"}); err == nil {
+		t.Fatal("Inspect accepted a relative share path")
+	}
+	if len(runner.calls) != 0 {
+		t.Fatalf("Inspect ran commands for an invalid request: %v", runner.calls)
+	}
+}
+
+// launchctl exiting non-zero means smbd is not loaded, which is an answer
+// (File Sharing off), not an unknown. A failed diskutil, by contrast, leaves the
+// volume format genuinely unknown and must be recorded rather than read as
+// "not APFS".
+func TestInspectTreatsUnloadedSMBDAsOffAndRecordsUnreadableVolume(t *testing.T) {
+	dir := shareDir(t)
+	runner := &fakeRunner{
+		out: map[string]string{SharingPath: sharingList},
+		fail: map[string]error{
+			LaunchctlPath: errors.New("exit 113"),
+			DiskutilPath:  errors.New("exit 1"),
+		},
+	}
+	state, err := Inspect(context.Background(), runner, Desired{Path: dir, Name: "Backups"})
+	if err != nil {
+		t.Fatalf("Inspect: %v", err)
+	}
+	if state.FileSharingEnabled {
+		t.Error("an unloaded smbd was reported as File Sharing enabled")
+	}
+	if !state.ShareExists || !state.TimeMachineEnabled {
+		t.Errorf("share listing was not read despite other failures: %+v", state)
+	}
+	if state.Filesystem != "" {
+		t.Errorf("Filesystem = %q, want empty when diskutil failed", state.Filesystem)
+	}
+	if _, ok := state.Unknown["the volume format of "+dir]; !ok || len(state.Unknown) != 1 {
+		t.Errorf("Unknown = %v, want exactly the volume format of %s", state.Unknown, dir)
+	}
+}

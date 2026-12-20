@@ -109,9 +109,9 @@ if send_src.count(stage_old) != 1:
     raise SystemExit('StagePackets send/count block was not found exactly once; update the race fix')
 send.write_text(send_src.replace(stage_old, stage_new, 1))
 shutil.copyfile(root / 'wireguard_emptybatch_test.go', opts.output / 'wireguard/conn/nexal_emptybatch_test.go')
-print('Prepared isolated experimental sources. No installed runtime or production packaging changed.')
-
 shutil.copyfile(root / "netbird_reconnect_test.go", opts.output / "netbird/client/internal/rosenpass/nexal_reconnect_test.go")
 shutil.copyfile(root / "netbird_resilience_test.go", opts.output / "netbird/client/internal/rosenpass/nexal_resilience_test.go")
 shutil.copyfile(root / "netbird_overlap_test.go", opts.output / "netbird/client/internal/rosenpass/nexal_overlap_test.go")
 shutil.copyfile(root / "netbird_stuck_login_test.go", opts.output / "netbird/client/cmd/nexal_stuck_login_test.go")
+# Last, after every copy above: an earlier failure must not follow a success message.
+print('Prepared isolated experimental sources. No installed runtime or production packaging changed.')

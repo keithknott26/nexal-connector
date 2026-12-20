@@ -77,6 +77,11 @@ func TestMeshRuntimeBuildsAligned(t *testing.T) {
 	if !strings.Contains(src, "nexal: count before the send") {
 		t.Error("prepare.py lost the StagePackets race fix")
 	}
+	// The success message must be the script's last statement: it once printed
+	// before four test files were copied, so a failed copy followed "Prepared".
+	if lines := strings.Split(strings.TrimRight(src, "\n"), "\n"); !strings.HasPrefix(lines[len(lines)-1], "print('Prepared isolated") {
+		t.Error("prepare.py must print its success message last, after every patch and copy")
+	}
 	if !strings.Contains(string(dockerfile), "nexal: empty batch") {
 		t.Error("the sidecar image build no longer verifies the empty-batch guard")
 	}

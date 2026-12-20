@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -229,5 +230,31 @@ func TestOverflowSetPersistsAndMergesOnlyGivenFlags(t *testing.T) {
 	got, _ = config.Load(path)
 	if got.Overflow.GPU != nil || got.Overflow.Enabled {
 		t.Fatalf("remove-gpu: %+v", got.Overflow)
+	}
+}
+
+// Every action except status takes the configuration lock, and taking it stops a running agent. A mistyped
+// action or tier must be refused before that, so it can never disconnect the Mac only to fail with a usage error.
+// The lock is held here: an invocation that reached it would report the lock instead of the usage error.
+func TestOverflowBadActionOrTierIsRefusedBeforeTakingTheLock(t *testing.T) {
+	t.Setenv("HOME", t.TempDir()) // no machine lock file: nothing is registered as a running agent
+	path := filepath.Join(t.TempDir(), "config.json")
+	held, err := config.Lock(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held()
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"frobnicate", "--config", path}, "unknown overflow action"},
+		{[]string{"set-key", "--config", path}, "--tier gpu|cloud|hf"},
+		{[]string{"clear-key", "--tier", "bogus", "--config", path}, "--tier gpu|cloud|hf"},
+	} {
+		err := overflowCommand(context.Background(), c.args)
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%v: err = %v, want containing %q", c.args, err, c.want)
+		}
 	}
 }

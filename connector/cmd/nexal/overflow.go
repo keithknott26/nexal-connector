@@ -63,6 +63,18 @@ func overflowCommand(ctx context.Context, args []string) error {
 			maxWorkers: *pWorkers, idleSeconds: *pIdle, recreate: *recreate, forget: *forget})
 	}
 
+	// Bad invocations are refused before the lock below is taken: taking it stops a running agent, and a
+	// mistyped action or tier must not disconnect this Mac only to then fail with a usage error.
+	switch action {
+	case "status", "set":
+	case "set-key", "clear-key":
+		if *tierFlag != "gpu" && *tierFlag != "cloud" && *tierFlag != "hf" {
+			return errors.New("usage: nexal overflow " + action + " --tier gpu|cloud|hf   (set-key reads the key from stdin; hf is a Hugging Face token)")
+		}
+	default:
+		return errors.New("unknown overflow action; use status, set, set-key, clear-key, provision, deprovision or check")
+	}
+
 	// The running agent holds the configuration lock for its whole life, so taking it plainly failed with
 	// "another connector process holds this configuration" whenever the Mac was connected. Reading needs no
 	// lock; changing settings stops the agent (it reads these settings only at start, so it must restart anyway).
@@ -85,9 +97,6 @@ func overflowCommand(ctx context.Context, args []string) error {
 	case "status":
 		return emit(overflowStatus(ctx, c, secrets))
 	case "set-key", "clear-key":
-		if *tierFlag != "gpu" && *tierFlag != "cloud" && *tierFlag != "hf" {
-			return errors.New("usage: nexal overflow " + action + " --tier gpu|cloud|hf   (set-key reads the key from stdin; hf is a Hugging Face token)")
-		}
 		name := "overflow-" + *tierFlag
 		if action == "clear-key" {
 			if err := secrets.Delete(ctx, name); err != nil {

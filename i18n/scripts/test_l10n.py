@@ -188,6 +188,33 @@ class CheckTests(unittest.TestCase):
         _, w = self.run_check([("A", "A", "")], [("A", "Á", ""), ("Old", "Old", l10n.TODO)])
         self.assertFalse(any(l10n.TODO in x for x in w), w)
 
+    def run_plist_check(self, plist_text):
+        with tempfile.TemporaryDirectory() as d:
+            self.make(d, "en", [("A", "A", "")])
+            plist = os.path.join(d, "Info.plist")
+            with open(plist, "w", encoding="utf-8") as f:
+                f.write(plist_text)
+            e, _ = l10n.check_target("t", {"strings": d, "plist": plist}, [{"code": "es"}, {"code": "fr"}])
+            return e
+
+    def test_plist_localizations_are_read_from_the_array(self):
+        head = '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict>'
+        ok = head + "<key>CFBundleLocalizations</key><array><string>en</string><string>es</string>" \
+                    "<string>fr</string></array></dict></plist>"
+        self.assertEqual(self.run_plist_check(ok), [])
+        # "es" appears only as another key's value; a substring search counted it as listed.
+        elsewhere = head + "<key>CFBundleDevelopmentRegion</key><string>es</string>" \
+                           "<key>CFBundleLocalizations</key><array><string>fr</string></array></dict></plist>"
+        e = self.run_plist_check(elsewhere)
+        self.assertEqual(len(e), 1, e)
+        self.assertIn("CFBundleLocalizations is missing 'es'", e[0])
+        for broken in (head + "<key>CFBundleName</key><string>es fr</string></dict></plist>",
+                       head + "<key>CFBundleLocalizations</key><string>es fr</string></dict></plist>",
+                       "<plist><dict><key>unterminated"):
+            e = self.run_plist_check(broken)
+            self.assertEqual(len(e), 1, broken)
+            self.assertIn("no readable CFBundleLocalizations array", e[0])
+
 
 class StatusTests(unittest.TestCase):
     def test_unsynced_and_obsolete_keys_do_not_count_as_translated(self):

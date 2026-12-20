@@ -17,9 +17,11 @@ the iOS repo is not checked out next to this one) is skipped.
 import argparse
 import json
 import os
+import plistlib
 import re
 import sys
 from collections import Counter
+from xml.parsers.expat import ExpatError
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 I18N = os.path.dirname(HERE)
@@ -427,11 +429,20 @@ def check_target(name, t, langs):
             warnings.append(f"{name}/{code}: {todo} of {len(en)} strings still marked {TODO}")
     plist = t.get("plist")
     if plist and os.path.isfile(os.path.join(ROOT, plist)):
-        with open(os.path.join(ROOT, plist), encoding="utf-8") as f:
-            text = f.read()
-        for code in sorted(declared):
-            if f"<string>{code}</string>" not in text:
-                errors.append(f"{name}: {plist} CFBundleLocalizations is missing '{code}'")
+        # Read the CFBundleLocalizations array itself. A substring search for
+        # "<string>es</string>" anywhere in the file passed on a code that appeared only as
+        # another key's value (CFBundleDevelopmentRegion, say), or with no array at all.
+        try:
+            with open(os.path.join(ROOT, plist), "rb") as f:
+                localizations = plistlib.load(f).get("CFBundleLocalizations")
+        except (OSError, ValueError, ExpatError, plistlib.InvalidFileException, AttributeError):
+            localizations = None
+        if not isinstance(localizations, list):
+            errors.append(f"{name}: {plist} has no readable CFBundleLocalizations array")
+        else:
+            for code in sorted(declared):
+                if code not in localizations:
+                    errors.append(f"{name}: {plist} CFBundleLocalizations is missing '{code}'")
     return errors, warnings
 
 

@@ -236,6 +236,11 @@ func provision(ctx context.Context, p Pin, confPath, username string, password *
 // session, and NO automatic install or update.
 func Run(ctx context.Context, p Pin, s Share, privateDir string, opts Options) error {
 	if !filepath.IsAbs(privateDir) {
+		// Like every other refusal below, a refused start must not leave the
+		// one-time credential in memory.
+		if opts.Password != nil {
+			opts.Password.Zero()
+		}
 		return errors.New("absolute private directory required")
 	}
 	report := func(Status) {}

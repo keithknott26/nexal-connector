@@ -478,9 +478,9 @@ func writeSession(configPath string, record sessionRecord) error {
 	if err != nil {
 		return errors.New("cannot encode the recovery session record")
 	}
-	// Refuse to persist a record that somehow carries the code: the redacting
-	// marshallers make this unreachable, and it stays checked anyway because the
-	// cost of being wrong is a credential on a stranger's disk.
+	// sessionRecord has no field for the one-time code, and the smbshare types
+	// it embeds marshal their secrets to redactions, so nothing written here can
+	// carry a credential (see the sessionRecord comment).
 	return config.AtomicPrivate(sessionPath(configPath), b)
 }
 

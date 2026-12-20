@@ -346,3 +346,42 @@ func TestLeavingNetworkRefusesWhenRecoveryStateCannotBeInspected(t *testing.T) {
 		t.Fatalf("unreadable recovery state not refused: %v", err)
 	}
 }
+
+// removeSession deletes both files, treats ones already gone as removed, and
+// names whatever it could not delete instead of reporting a clean finish.
+func TestRemoveSessionCleansUpAndNamesWhatItCouldNotRemove(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := removeSession(path); err != nil {
+		t.Fatalf("nothing to remove: %v", err)
+	}
+	for _, p := range []string{sessionPath(path), stopPath(path)} {
+		if err := os.WriteFile(p, []byte("x"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := removeSession(path); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{sessionPath(path), stopPath(path)} {
+		if _, err := os.Lstat(p); !os.IsNotExist(err) {
+			t.Fatalf("%s left behind: %v", p, err)
+		}
+	}
+	// A non-empty directory in each place cannot be removed with os.Remove.
+	for _, p := range []string{sessionPath(path), stopPath(path)} {
+		if err := os.MkdirAll(filepath.Join(p, "child"), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	err := removeSession(path)
+	if err == nil || !strings.Contains(err.Error(), "session record and stop sentinel") {
+		t.Fatalf("err = %v, want both leftovers named", err)
+	}
+	if err := os.RemoveAll(sessionPath(path)); err != nil {
+		t.Fatal(err)
+	}
+	err = removeSession(path)
+	if err == nil || strings.Contains(err.Error(), "session record") || !strings.Contains(err.Error(), "stop sentinel") {
+		t.Fatalf("err = %v, want only the stop sentinel named", err)
+	}
+}

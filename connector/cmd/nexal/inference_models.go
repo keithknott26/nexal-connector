@@ -116,7 +116,9 @@ func inferencePin(ctx context.Context, args []string) error {
 		if ierr != nil {
 			return coded(ierr)
 		}
-		*revision = info.SHA
+		if *revision, ierr = mainCommit(info); ierr != nil {
+			return ierr
+		}
 	}
 	if *revision == "" {
 		return &codedError{code: "invalid_arguments", err: errors.New("--revision <40-hex commit> (or --latest) is required")}

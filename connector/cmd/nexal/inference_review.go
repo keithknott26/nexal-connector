@@ -22,6 +22,18 @@ import (
 
 var reviewRev = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
+// mainCommit is the commit Hugging Face says a repository's main branch points
+// at, refused unless it is a 40-hex commit id. The API answer is not checked
+// elsewhere: a missing sha made review-latest print an empty commit URL and
+// report a model with no shipped pin as upToDate, and made pin --latest fail
+// with a misleading "--revision is required".
+func mainCommit(info inference.RepoInfo) (string, error) {
+	if !reviewRev.MatchString(info.SHA) {
+		return "", &codedError{code: "api_invalid", err: errors.New("Hugging Face did not report a 40-hex commit for the main branch")}
+	}
+	return info.SHA, nil
+}
+
 // inferenceReviewLatest reads the commit a model's repository points at now, so a person can open it
 // on Hugging Face and read it before approving.
 func inferenceReviewLatest(ctx context.Context, args []string) error {
@@ -52,6 +64,9 @@ func inferenceReviewLatest(ctx context.Context, args []string) error {
 	info, err := client.Info(ctx, repo, "main")
 	if err != nil {
 		return coded(err)
+	}
+	if _, err := mainCommit(info); err != nil {
+		return err
 	}
 	current := ""
 	if c, cerr := inference.LoadCatalogWithPins(inferenceDirOf(*path)); cerr == nil {

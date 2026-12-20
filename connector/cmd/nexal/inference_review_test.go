@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"nexal/connector/internal/inference"
 )
 
 func TestReviewRefusesMutableRevisionAndWrongFile(t *testing.T) {
@@ -187,6 +189,21 @@ func TestReviewStatusLine(t *testing.T) {
 	} {
 		if got := reviewStatusLine(tc.reviewed, sha); !strings.HasPrefix(got, tc.want) {
 			t.Errorf("reviewed %q: got %q, want prefix %q", tc.reviewed, got, tc.want)
+		}
+	}
+}
+
+// The main-branch commit comes straight from the Hugging Face API; only a
+// 40-hex id may be shown for review or pinned by --latest.
+func TestMainCommitRefusesAnythingButA40HexCommit(t *testing.T) {
+	good := strings.Repeat("ab", 20)
+	if got, err := mainCommit(inference.RepoInfo{SHA: good}); err != nil || got != good {
+		t.Fatalf("valid commit: got %q err %v", got, err)
+	}
+	for _, sha := range []string{"", "main", strings.Repeat("a", 39), strings.Repeat("a", 41), strings.Repeat("AB", 20), strings.Repeat("g", 40), good + "\n"} {
+		got, err := mainCommit(inference.RepoInfo{SHA: sha})
+		if got != "" || errCode(err) != "api_invalid" {
+			t.Fatalf("sha %q: got %q code %q err %v", sha, got, errCode(err), err)
 		}
 	}
 }

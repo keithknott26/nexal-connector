@@ -81,7 +81,8 @@ class Decide(unittest.TestCase):
 class Main(unittest.TestCase):
     """main() with netbird faked: the status shows a peer stuck long enough to need a bounce."""
 
-    def run_main(self, fail=(), fqdn="mac-mini-m4.peers.mesh.nexal.systems", logdir=None, key="k1", last_bounce=None):
+    def run_main(self, fail=(), fqdn="mac-mini-m4.peers.mesh.nexal.systems", logdir=None, key="k1", last_bounce=None,
+                 argv=("wd",)):
         calls = []
         stuck = peer(100, 100, reason="session-pending", key=key)
         stuck["fqdn"] = fqdn
@@ -103,7 +104,7 @@ class Main(unittest.TestCase):
                 json.dump(saved, f)
             self.logdir = logdir or os.path.join(d, "log")
             with mock.patch.object(wd, "STATE", state), mock.patch.object(wd, "LOGDIR", self.logdir), \
-                    mock.patch.object(wd.subprocess, "run", run), mock.patch.object(sys, "argv", ["wd"]), \
+                    mock.patch.object(wd.subprocess, "run", run), mock.patch.object(sys, "argv", list(argv)), \
                     contextlib.redirect_stdout(io.StringIO()) as out:
                 self.assertEqual(wd.main(), 0)
             self.logs = os.listdir(self.logdir) if os.path.isdir(self.logdir) else []
@@ -164,6 +165,17 @@ class Main(unittest.TestCase):
         calls, out, state = self.run_main(last_bounce=future)
         self.assertEqual(calls[-2:], [["netbird", "down"], ["netbird", "up"]])
         self.assertLess(state["last_bounce"], future)
+
+    def test_dry_run_reports_without_bouncing_or_starting_the_cooldown(self):
+        # --dry-run is the documented way to see what the watchdog would do: it must never take the mesh
+        # down, and must not record a bounce that did not happen (that would hold off the real one).
+        calls, out, state = self.run_main(argv=("wd", "--dry-run"))
+        self.assertNotIn(["netbird", "down"], calls)
+        self.assertNotIn(["netbird", "up"], calls)
+        self.assertIn("would bounce the mesh: mac-mini-m4: ML-KEM session session-pending", out)
+        self.assertNotIn("last_bounce", state)
+        self.assertEqual(state["peers"]["k1"]["pending_since"], 1.0)
+        self.assertEqual(len(self.logs), 1)
 
 
 if __name__ == "__main__":

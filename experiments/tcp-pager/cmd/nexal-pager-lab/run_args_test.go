@@ -28,7 +28,10 @@ func TestRunRejectsInvalidInvocationsBeforeSideEffects(t *testing.T) {
 		want string
 	}{
 		{"no command", nil, "commands:"},
-		{"unknown command", []string{"bogus"}, "unknown command"},
+		{"unknown command", []string{"bogus"}, `unknown command "bogus"; commands: donor | serve`},
+		{"unknown command before flag ranges", []string{"donr", "--lifetime", "31m"}, `unknown command "donr"`},
+		{"unknown command before command-specific flag", []string{"bogus", "--details"}, `unknown command "bogus"`},
+		{"unknown command before undefined flag", []string{"bogus", "--no-such-flag"}, `unknown command "bogus"`},
 		{"positional argument", []string{"receive", "--bundle", "x", "extra"}, "unexpected arguments"},
 		{"details outside addresses", []string{"networks", "--details"}, "--details is only valid with addresses"},
 		{"lifetime too short", []string{"donor", "--lifetime", "500ms"}, "invalid lifetime or session limit"},

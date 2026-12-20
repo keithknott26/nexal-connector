@@ -128,9 +128,20 @@ func chooseEndpoint(ips []lab.NetworkAddress, input io.Reader, output io.Writer)
 	}
 }
 
+const commands = "donor | serve | receive | local-ram-test | addresses | networks"
+
 func run() error {
 	if len(os.Args) < 2 {
-		return errors.New("commands: donor | serve | receive | local-ram-test | addresses | networks")
+		return errors.New("commands: " + commands)
+	}
+	// The command is checked before its flags are parsed: otherwise a mistyped
+	// command with an out-of-range or command-specific flag (`bogus --details`,
+	// `donr --lifetime 31m`) is refused for the flag, sending the operator to
+	// fix a flag on a command that does not exist.
+	switch os.Args[1] {
+	case "donor", "serve", "receive", "local-ram-test", "addresses", "networks":
+	default:
+		return fmt.Errorf("unknown command %q; commands: %s", os.Args[1], commands)
 	}
 	f := flag.NewFlagSet(os.Args[1], flag.ContinueOnError)
 	state := f.String("state", "", "new donor directory; defaults to private per-run storage")
@@ -345,6 +356,7 @@ func run() error {
 		}
 		return nil
 	default:
-		return errors.New("unknown command")
+		// Unreachable: the command was checked before the flags were parsed.
+		return fmt.Errorf("unknown command %q; commands: %s", os.Args[1], commands)
 	}
 }

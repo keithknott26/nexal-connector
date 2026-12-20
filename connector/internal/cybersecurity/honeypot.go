@@ -272,7 +272,8 @@ func (l *honeypotLimiter) allow(hit honeypotHit) bool {
 	if hit.at.Sub(l.window) >= time.Hour {
 		l.window, l.count = hit.at, 0
 	}
-	key := fmt.Sprintf("%s|%d", hit.source, hit.port)
+	// Unmap so an IPv4-mapped IPv6 source shares a key with its IPv4 form.
+	key := fmt.Sprintf("%s|%d", hit.source.Unmap(), hit.port)
 	if prev, ok := l.last[key]; ok && hit.at.Sub(prev) < honeypotSourceCooloff {
 		return false
 	}
@@ -296,8 +297,9 @@ func honeypotEvent(hit honeypotHit) (Event, error) {
 	if _, err := rand.Read(id); err != nil {
 		return Event{}, err
 	}
-	// The tag groups repeat visits from one source without sending the address.
-	tag := sha256.Sum256([]byte(hit.source.String()))
+	// The tag groups repeat visits from one source without sending the address;
+	// it is taken from the unmapped form, as SourceAddress and SourceClass are.
+	tag := sha256.Sum256([]byte(hit.source.Unmap().String()))
 	return Event{SchemaVersion: 1, EventID: "honeypot_" + hex.EncodeToString(id), ObservedAt: hit.at.UTC().Format(TimeLayout),
 		Kind: "network_alert", Severity: "medium", Detector: "nexal_honeypot_" + hit.service, DetectorVersion: "1",
 		OriginAssessment: "unknown", EvidenceRef: "honeypot_" + hit.service + "_" + SourceClass(hit.source) + "_" + hex.EncodeToString(tag[:6])}, nil

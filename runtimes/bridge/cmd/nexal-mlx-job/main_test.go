@@ -3,7 +3,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -126,6 +128,38 @@ func TestCLIRejectsEachMissingRequiredFlagBeforeLoadingPolicy(t *testing.T) {
 				t.Fatalf("without %s (empty=%v): code=%d stdout=%q stderr=%q",
 					required[skip][0], empty, code, out.String(), diagnostics.String())
 			}
+		}
+	}
+}
+
+// The runner wraps its sentinels with context (paths, child exit details), and a
+// process failure has no dedicated code. Wrapped sentinels must still map to
+// their stable code and status, ErrProcess must fall back to the generic code,
+// and the wrapping text must never reach diagnostics.
+func TestCLIErrorCodesForWrappedAndProcessErrors(t *testing.T) {
+	for _, tc := range []struct {
+		err    error
+		code   string
+		status int
+	}{
+		{bridge.ErrProcess, "LOCAL_INFERENCE_FAILED", 1},
+		{fmt.Errorf("SECRET_PROMPT exit 9: %w", bridge.ErrProcess), "LOCAL_INFERENCE_FAILED", 1},
+		{fmt.Errorf("/private/SECRET_admission.json: %w", bridge.ErrAdmission), "ADMISSION_REJECTED", 2},
+		{fmt.Errorf("SECRET_PROMPT: %w", bridge.ErrInput), "INPUT_REJECTED", 2},
+		{fmt.Errorf("SECRET_PROMPT: %w", context.DeadlineExceeded), "DEADLINE_EXCEEDED", 124},
+		{fmt.Errorf("SECRET_PROMPT: %w", bridge.ErrOutputLimit), "OUTPUT_LIMIT_EXCEEDED", 1},
+	} {
+		var diagnostics bytes.Buffer
+		status := emitError(&diagnostics, tc.err)
+		var body struct {
+			Error map[string]string `json:"error"`
+		}
+		if err := json.Unmarshal(diagnostics.Bytes(), &body); err != nil {
+			t.Fatalf("%v: diagnostics not JSON: %q", tc.err, diagnostics.String())
+		}
+		if status != tc.status || len(body.Error) != 1 || body.Error["code"] != tc.code ||
+			strings.Contains(diagnostics.String(), "SECRET") {
+			t.Fatalf("%v: status=%d output=%q", tc.err, status, diagnostics.String())
 		}
 	}
 }

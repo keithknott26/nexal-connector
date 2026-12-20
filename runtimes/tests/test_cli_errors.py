@@ -64,6 +64,31 @@ class CLIErrorRedaction(unittest.TestCase):
         self.assertEqual(json.loads(stdout), {"ok": True})
         infer.assert_called_once_with("/c", "/a", "/p", 7)
 
+    def test_verify_model_reports_only_the_identity_and_pin(self):
+        # The success line names the model and the pin it was checked against;
+        # the model directory (a local path) and the manifest's file list stay out.
+        pin = "a" * 64
+        config = {"model_directory": self.SECRET, "model_manifest_sha256": pin}
+        manifest = {"model_id": "reviewed-model", "files": {self.SECRET: "0" * 64}}
+        with patch.object(cli, "config_from_file", return_value=config) as load, \
+                patch.object(cli, "verify_model", return_value=manifest) as verify:
+            code, stdout, stderr = run(["verify-model", "--config", "/c"])
+        self.assertEqual((code, stderr), (0, ""))
+        self.assertEqual(json.loads(stdout),
+                         {"verified": True, "model_id": "reviewed-model", "manifest_sha256": pin})
+        self.assertNotIn("SECRET", stdout)
+        load.assert_called_once_with("/c")
+        verify.assert_called_once_with(self.SECRET, pin)
+
+    def test_ring_smoke_forwards_the_explicit_opt_in(self):
+        with patch.object(cli, "smoke", return_value={"ok": True}) as smoke:
+            code, stdout, stderr = run(["ring-smoke", "--config", "/c", "--hostfile", "/h",
+                                        "--hostfile-sha256", "b" * 64, "--rank", "3",
+                                        "--experimental-trusted-lan"])
+        self.assertEqual((code, stderr), (0, ""))
+        self.assertEqual(json.loads(stdout), {"ok": True})
+        smoke.assert_called_once_with("/c", "/h", "b" * 64, 3, experimental_trusted_lan=True)
+
 
 if __name__ == "__main__":
     unittest.main()

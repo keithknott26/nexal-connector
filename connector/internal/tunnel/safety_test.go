@@ -110,3 +110,37 @@ func TestRunReportsDistinctNonQuarantineExits(t *testing.T) {
 		}
 	})
 }
+
+// A diagnostic line longer than the scanner's 64 KiB bound cannot be parsed, so
+// the supervisor must treat it like any other unreadable diagnostic: quarantine
+// and stop the process rather than keep running with diagnostics unobserved.
+func TestRunQuarantinesOversizeDiagnosticLine(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	err, last := runFixture(t, "head -c 70000 /dev/zero | tr '\\0' x\nexec /bin/sleep 30\n", ctx)
+	if err == nil || !strings.Contains(err.Error(), "quarantined") || ctx.Err() != nil {
+		t.Fatalf("oversize diagnostic must quarantine before the deadline: err=%v ctxErr=%v", err, ctx.Err())
+	}
+	if !last.Quarantined || last.Connected || last.Verified || last.Attestation {
+		t.Fatalf("final evidence must be quarantined and unverified: %+v", last)
+	}
+}
+
+// Run must surface a failing pre-launch Check without writing the effective
+// config or reporting any evidence.
+func TestRunRefusesInvalidPinBeforeWritingConfig(t *testing.T) {
+	pin := fixture(t)
+	pin.Hostname = ""
+	private := t.TempDir()
+	reported := false
+	err := Run(context.Background(), pin, "127.0.0.1:8788", private, func(Evidence) { reported = true })
+	if err == nil || !strings.Contains(err.Error(), "hostname") {
+		t.Fatalf("invalid pin must fail Run: %v", err)
+	}
+	if reported {
+		t.Fatal("no evidence may be reported before the pin validates")
+	}
+	if _, statErr := os.Stat(filepath.Join(private, "cloudflared-effective.json")); !os.IsNotExist(statErr) {
+		t.Fatalf("effective config must not be written for an invalid pin: %v", statErr)
+	}
+}

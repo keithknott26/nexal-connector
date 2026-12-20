@@ -99,7 +99,17 @@ func Operation(path string) string {
 	return "other"
 }
 
+// Transport instruments coordinator requests. Like http.Client, a nil Base
+// means http.DefaultTransport, so a zero Transport is usable instead of
+// panicking on the first request.
 type Transport struct{ Base http.RoundTripper }
+
+func (t Transport) base() http.RoundTripper {
+	if t.Base == nil {
+		return http.DefaultTransport
+	}
+	return t.Base
+}
 
 func (t Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	operation := Operation(req.URL.Path)
@@ -120,7 +130,7 @@ func (t Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		copy.Body = &countedBody{ReadCloser: copy.Body, count: func(n int64) { payload.Add(ctx, n, metric.WithAttributes(attribute.String("direction", "sent"))) }}
 	}
 	start := time.Now()
-	response, err := t.Base.RoundTrip(copy)
+	response, err := t.base().RoundTrip(copy)
 	status := 0
 	if response != nil {
 		status = response.StatusCode
@@ -188,9 +198,10 @@ func (r PeerReader) Read(p []byte) (int, error) {
 }
 
 // Underlying preserves access to the validated TLS transport for WebSocket and long-request clones.
+// It reports the transport RoundTrip actually uses, so a nil Base unwraps to http.DefaultTransport.
 func Underlying(t http.RoundTripper) http.RoundTripper {
 	if wrapped, ok := t.(Transport); ok {
-		return wrapped.Base
+		return wrapped.base()
 	}
 	return t
 }

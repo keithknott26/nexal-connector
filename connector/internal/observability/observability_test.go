@@ -545,3 +545,24 @@ func TestStartAcceptsEveryLoopbackSpellingOverCleartext(t *testing.T) {
 		})
 	}
 }
+
+func TestZeroTransportFallsBackToDefaultTransport(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok") }))
+	defer server.Close()
+	req, err := http.NewRequest(http.MethodGet, server.URL+"/api/hosts", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err := (Transport{}).RoundTrip(req)
+	if err != nil {
+		t.Fatalf("zero Transport did not use the default transport: %v", err)
+	}
+	body, _ := io.ReadAll(response.Body)
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusOK || string(body) != "ok" {
+		t.Fatalf("unexpected response %d %q", response.StatusCode, body)
+	}
+	if Underlying(Transport{}) != http.DefaultTransport {
+		t.Fatal("zero Transport did not unwrap to the transport it uses")
+	}
+}

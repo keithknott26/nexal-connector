@@ -4,7 +4,6 @@ import (
 	"context"
 	"io"
 	"log/slog"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -52,7 +51,9 @@ func checkAbandoned(t *testing.T, l *leader, coord *fakeCoord, ringPort int, wan
 
 func TestFormAbandonsWhenPoolHelperCannotStart(t *testing.T) {
 	coord := &fakeCoord{}
-	l := formLeader(filepath.Join(t.TempDir(), "missing-nexal"), coord, 47001)
+	// A short path: the report keeps only the last 150 characters of the reason, and a
+	// macOS t.TempDir() path is long enough to push "could not start" out of it.
+	l := formLeader("/nonexistent/nexal", coord, 47001)
 	l.form(context.Background(), []string{"100.64.0.1:5000", "100.64.0.2:5000"}, nil)
 	checkAbandoned(t, l, coord, 47001, "could not start")
 }
